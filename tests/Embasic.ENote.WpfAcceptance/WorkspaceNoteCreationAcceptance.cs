@@ -83,8 +83,10 @@ internal static partial class Program
             Console.WriteLine("1/1 an existing note refuses creation without changing the destination or active editor checks passed.");
 
             Select(TreeItem("Kaldırılacak"));
+            var staleTargetPrompt = EnterName("olmayan");
             Directory.Delete(stale);
-            ConfirmName("olmayan");
+            Click(ById(staleTargetPrompt, "EntryNameAccept"));
+            WaitClosed(process.Id, "Klasörde yeni Markdown notu");
             DismissFailure();
             Require(!Directory.Exists(stale) && Editor().Current.Value == draft &&
                 !File.Exists(Path.Combine(fixture.FullName, "olmayan.md")), "Stale folder silently redirected creation");
