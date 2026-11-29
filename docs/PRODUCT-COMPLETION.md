@@ -27,3 +27,5 @@ Her sonraki tur en az bir somut kullanıcı akışını çalışır hale getirme
 25.11.2026 TUR61: Markdown araç çubuğunda «Ağaçta göster» açık notun üst dallarını açar, ilgili satırı seçer ve görünür alana getirir. İlgili dallar diskten yeniden okunur. Aynı adlı başka not, eksik yol, çalışma alanı dışı yol veya erişim hatası taslağı değiştirmez.
 
 25.11.2026 TUR62: çalışma alanında seçili düz Markdown notu «Kopyala…» ile hedef klasöre bağımsız kopyalanır. Diskteki baytlar ve doğrulanan mevcut sayfa düzeni taşınmadan kopyalanır. Kaynakta düzen dosyası yoksa kopyaya eklenmez. Açık taslak ve sekmeler korunur. Eski hedef yan dosyası, dolu hedef, haricî kaynak değişikliği ve bağlantılı yollar reddedilir.
+
+29.11.2026 TUR63: başarıyla elle seçilen çalışma alanının yalnız mutlak yolu Windows kullanıcısının yerel uygulama ayarına kaydedilir. Açılışta klasör ve listeleme izni doğrulanarak ağaç geri yüklenir. Eksik, erişilemeyen veya bozuk kayıt durum satırında açıklanır. Başarılı yeni seçim önceki yolu değiştirir; iptal önceki kaydı korur.

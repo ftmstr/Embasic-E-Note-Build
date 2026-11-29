@@ -45,9 +45,15 @@ public partial class MainWindow : Window
         _workspaceWatchTimer.Tick += async (_, _) => await RefreshWorkspaceWatchAsync();
         PageSizeComboBox.ItemsSource = PageLayoutCatalog.Presets;
         PageSizeComboBox.SelectedItem = PageLayoutCatalog.Get("A4");
-        Loaded += (_, _) => { UpdatePagePreview(); _revisionTimer.Start(); };
+        Loaded += async (_, _) =>
+        {
+            UpdatePagePreview();
+            _revisionTimer.Start();
+            await _viewModel.RestoreWorkspaceAsync();
+        };
         Closed += (_, _) =>
         {
+            _viewModel.CancelPendingWorkspaceOpen();
             _revisionTimer.Stop();
             StopWorkspaceWatch();
             _workspaceSearchCancellation?.Cancel();

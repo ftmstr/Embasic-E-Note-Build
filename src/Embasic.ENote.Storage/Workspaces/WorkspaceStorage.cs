@@ -13,6 +13,9 @@ public sealed class WorkspaceStorage : IWorkspaceStorage
         ArgumentException.ThrowIfNullOrWhiteSpace(selectedFolder);
         var path = Normalize(selectedFolder);
         AssertRealDirectory(path);
+        // Metadata may remain readable even when Windows denies directory listing.
+        using var entries = Directory.EnumerateFileSystemEntries(path).GetEnumerator();
+        _ = entries.MoveNext();
         return new WorkspaceRoot(path);
     }
 

@@ -2,6 +2,7 @@ using System.IO;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using System.Text.Json;
 using System.Windows.Input;
 using Embasic.ENote.Storage.Workspaces;
 
@@ -16,6 +17,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private readonly IWorkspaceStorage _storage;
     private readonly Func<string?> _chooseWorkspace;
     private readonly Func<string?> _askFolderName;
+    private readonly LastWorkspaceSettings _lastWorkspace = new();
+    private long _workspaceRequest;
     private WorkspaceRoot? _workspace;
     private WorkspaceTreeNode? _selectedNode;
     private string _workspaceLabel = "Çalışma alanı seçilmedi";
@@ -30,7 +33,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _storage = storage;
         _chooseWorkspace = chooseWorkspace;
         _askFolderName = askFolderName;
-        ChooseWorkspaceCommand = new RelayCommand(ChooseWorkspace);
+        ChooseWorkspaceCommand = new RelayCommand(() => _ = ChooseWorkspaceAsync());
         CreateFolderCommand = new RelayCommand(() => _ = CreateFolderAsync(), () => _workspace is not null);
         RefreshCommand = new RelayCommand(() => _ = RefreshAsync(), () => _workspace is not null);
     }
@@ -64,34 +67,70 @@ public sealed class MainViewModel : INotifyPropertyChanged
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
     }
 
-    private void ChooseWorkspace()
+    private async Task ChooseWorkspaceAsync()
     {
         var chosen = _chooseWorkspace();
         if (string.IsNullOrWhiteSpace(chosen)) return;
+        await OpenWorkspaceAsync(() => _storage.OpenExisting(chosen), remember: true);
+    }
+
+    public Task RestoreWorkspaceAsync() => _workspaceRequest == 0
+        ? OpenWorkspaceAsync(() => _lastWorkspace.Read() is { } path ? _storage.OpenExisting(path) : null,
+            remember: false)
+        : Task.CompletedTask;
+
+    public void CancelPendingWorkspaceOpen() => _workspaceRequest++;
+
+    private async Task OpenWorkspaceAsync(Func<WorkspaceRoot?> open, bool remember)
+    {
+        long request = ++_workspaceRequest;
+        WorkspaceRoot? workspace;
         try
         {
-            var workspace = _storage.OpenExisting(chosen);
-            _workspace = workspace;
-            _selectedNode = null;
-            Roots.Clear();
-            var name = Path.GetFileName(workspace.FullPath);
-            if (string.IsNullOrEmpty(name)) name = workspace.FullPath;
-            Roots.Add(new WorkspaceTreeNode(
-                name, workspace.FullPath, WorkspaceEntryKind.Folder,
-                _storage, workspace, message =>
-                {
-                    if (ReferenceEquals(_workspace, workspace)) StatusText = message;
-                }));
-            WorkspaceLabel = workspace.FullPath;
-            SelectionDescription = "Alt klasörleri açın; .md metin ve .rtf zengin düzenleme desteklenir.";
-            StatusText = "Çalışma alanı açıldı. Klasörler genişletildikçe yüklenir.";
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CurrentWorkspace)));
-            CommandManager.InvalidateRequerySuggested();
+            workspace = await Task.Run(open);
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or
+            InvalidDataException or JsonException or NotSupportedException)
         {
-            StatusText = $"Çalışma alanı açılamadı: {error.Message}";
+            if (request == _workspaceRequest)
+                StatusText = remember ? "Çalışma alanı açılamadı. Klasörü kontrol edin."
+                    : error switch
+                    {
+                        JsonException or InvalidDataException or ArgumentException or NotSupportedException =>
+                            "Son çalışma alanı ayarı geçersiz. Klasör seçin.",
+                        DirectoryNotFoundException or FileNotFoundException => "Son çalışma alanı bulunamadı. Klasör seçin.",
+                        UnauthorizedAccessException => "Son çalışma alanına erişilemiyor. Klasör seçin.",
+                        _ => "Son çalışma alanı açılamadı. Klasör seçin."
+                    };
+            return;
         }
+        if (request != _workspaceRequest || workspace is null) return;
+
+        _workspace = workspace;
+        _selectedNode = null;
+        Roots.Clear();
+        var name = Path.GetFileName(workspace.FullPath);
+        if (string.IsNullOrEmpty(name)) name = workspace.FullPath;
+        Roots.Add(new WorkspaceTreeNode(
+            name, workspace.FullPath, WorkspaceEntryKind.Folder,
+            _storage, workspace, message =>
+            {
+                if (ReferenceEquals(_workspace, workspace)) StatusText = message;
+            }));
+        WorkspaceLabel = workspace.FullPath;
+        SelectionDescription = "Alt klasörleri açın; .md metin ve .rtf zengin düzenleme desteklenir.";
+        StatusText = remember ? "Çalışma alanı açıldı. Klasörler genişletildikçe yüklenir."
+            : "Son çalışma alanı yeniden açıldı.";
+        if (remember)
+        {
+            try { _lastWorkspace.Save(workspace.FullPath); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or NotSupportedException)
+            {
+                StatusText = "Çalışma alanı açıldı. Yerel ayar kaydedilemedi.";
+            }
+        }
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CurrentWorkspace)));
+        CommandManager.InvalidateRequerySuggested();
     }
 
     public void SelectNode(WorkspaceTreeNode? node)

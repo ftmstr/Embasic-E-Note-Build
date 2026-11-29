@@ -392,7 +392,7 @@
                            ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
                            AutomationProperties.AutomationId="WorkspaceWatchStatus"/>
                 <TextBlock FontSize="11" Foreground="#475569" TextTrimming="CharacterEllipsis"
-                           Text="{Binding StatusText}"/>
+                           Text="{Binding StatusText}" AutomationProperties.AutomationId="WorkspaceStatus"/>
             </DockPanel>
         </Border>
     </Grid>
