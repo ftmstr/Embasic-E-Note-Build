@@ -10,13 +10,15 @@ internal static partial class Program
     private static void CheckWorkspaceRestore(string application)
     {
         const string forgetId = "ForgetUnavailableWorkspaceButton";
+        const string retryId = "RetryUnavailableWorkspaceButton";
         var fixture = Directory.CreateTempSubdirectory("enote-restore-ui-");
         var first = fixture.CreateSubdirectory("Çığ ve İğdır").CreateSubdirectory("İç Seçim");
         var second = fixture.CreateSubdirectory("Yeni Çalışma");
         var denied = fixture.CreateSubdirectory("Erişim Yok");
         string note = Path.Combine(first.FullName, "Taslak.md");
+        string secondNote = Path.Combine(second.FullName, "Yeni.md");
         File.WriteAllText(note, "# Diskteki içerik");
-        File.WriteAllText(Path.Combine(second.FullName, "Yeni.md"), "# Yeni");
+        File.WriteAllText(secondNote, "# Yeni");
         string settings = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "Embasic", "ENote", "last-workspace.json");
         byte[]? previous = File.Exists(settings) ? File.ReadAllBytes(settings) : null;
@@ -70,6 +72,14 @@ internal static partial class Program
                 "Startup recreated or replaced a missing workspace");
             Console.WriteLine("1/1 workspace restore reports a moved folder without recreating it or changing the setting checks passed.");
 
+            byte[] movedRecord = File.ReadAllBytes(settings);
+            Retry("Yeniden deneme başarısız. Son çalışma alanı bulunamadı.");
+            AssertNoWorkspace();
+            Require(File.ReadAllBytes(settings).SequenceEqual(movedRecord) &&
+                ById(window!, forgetId).Current.IsEnabled && !Directory.Exists(oldPath),
+                "Failed retry changed the saved path or removed the option to clear it");
+            Console.WriteLine("1/1 workspace recovery retry reports a still-missing folder and preserves its setting checks passed.");
+
             Click(ById(window!, forgetId));
             AssertCleared();
             Require(Directory.Exists(moved) && !Directory.Exists(oldPath) &&
@@ -78,6 +88,19 @@ internal static partial class Program
             Restart();
             AssertBlankStartup();
             Console.WriteLine("1/1 unavailable workspace forget removes the moved path and remains clear after restart checks passed.");
+            Console.WriteLine("1/1 workspace recovery retry stays hidden after clearing the failed record and restarting checks passed.");
+
+            Stop();
+            File.WriteAllBytes(settings, movedRecord);
+            Start();
+            Status("Son çalışma alanı bulunamadı.");
+            Directory.Move(moved, oldPath);
+            Retry("Son çalışma alanı yeniden açıldı.");
+            TreeRow(first.Name);
+            AssertRecoveryHidden();
+            Require(File.ReadAllBytes(settings).SequenceEqual(movedRecord),
+                "Successful retry rewrote the saved setting");
+            Console.WriteLine("1/1 workspace recovery retry opens the original Unicode path once the folder returns checks passed.");
 
             Choose(second);
             Require(ReadRemembered() == second.FullName, "Reselection did not replace the previous path");
@@ -93,6 +116,7 @@ internal static partial class Program
             var rule = new FileSystemAccessRule(identity.User!, FileSystemRights.ListDirectory, AccessControlType.Deny);
             acl.AddAccessRule(rule);
             denied.SetAccessControl(acl);
+            ValuePattern permissionDraft;
             try
             {
                 bool blocked = false;
@@ -110,6 +134,12 @@ internal static partial class Program
                 Console.WriteLine("1/1 unavailable workspace forget clears a path while Windows ACL still denies opening its folder checks passed.");
                 Stop();
                 File.WriteAllText(settings, JsonSerializer.Serialize(denied.FullName));
+
+                Start();
+                Status("Son çalışma alanına erişilemiyor.");
+                OpenSource(window!, process!.Id, secondNote);
+                permissionDraft = (ValuePattern)ById(window!, "MarkdownSourceText").GetCurrentPattern(ValuePattern.Pattern);
+                permissionDraft.SetValue("# İzin düzelirken açık taslak");
             }
             finally
             {
@@ -117,6 +147,18 @@ internal static partial class Program
                 restored.RemoveAccessRuleSpecific(rule);
                 denied.SetAccessControl(restored);
             }
+            Retry("Son çalışma alanı yeniden açıldı.");
+            TreeRow(denied.Name);
+            AssertRecoveryHidden();
+            Require(permissionDraft.Current.Value == "# İzin düzelirken açık taslak" &&
+                File.ReadAllText(secondNote) == "# Yeni" && ReadRemembered() == denied.FullName,
+                "Retry after access returned changed the draft, note, or remembered path");
+            Console.WriteLine("1/1 workspace recovery retry opens after real Windows ACL repair and preserves the independent draft checks passed.");
+
+            Require(process!.CloseMainWindow(), "The window could not be closed after an ACL recovery");
+            var permissionDiscard = FindDialog(process.Id, "Embasic E-Note", "Yeni.md kaydedilmemiş");
+            Click(DialogButton(permissionDiscard, ["7"], ["No", "Hayır"]));
+            WaitForStopped();
             Start();
             Status("Son çalışma alanı yeniden açıldı.");
             TreeRow(denied.Name);
@@ -131,17 +173,18 @@ internal static partial class Program
                 AssertNoWorkspace();
                 Require(File.ReadAllText(settings) == invalid, "Invalid settings were overwritten without a selection");
             }
+            Retry("Yeniden deneme başarısız. Son çalışma alanı ayarı geçersiz.");
             Choose(second);
-            AssertForgetHidden();
+            AssertRecoveryHidden();
+            Console.WriteLine("1/1 workspace recovery retry is hidden immediately when a valid workspace is selected checks passed.");
             Restart();
             Status("Son çalışma alanı yeniden açıldı.");
             TreeRow(second.Name);
             Require(ReadRemembered() == second.FullName, "Valid reselection failed to replace invalid settings");
-            AssertForgetHidden();
+            AssertRecoveryHidden();
             Console.WriteLine("1/1 workspace restore rejects malformed JSON and a relative path and recovers on reselection checks passed.");
             Console.WriteLine("1/1 unavailable workspace forget is hidden after a valid replacement opens and restores checks passed.");
 
-            string secondNote = Path.Combine(second.FullName, "Yeni.md");
             OpenSource(window!, process!.Id, secondNote);
             var openEditor = (ValuePattern)ById(window!, "MarkdownSourceText").GetCurrentPattern(ValuePattern.Pattern);
             openEditor.SetValue("# Açık ve kaydedilmemiş");
@@ -287,17 +330,31 @@ internal static partial class Program
             ById(window!, "WorkspaceStatus").Current.Name.StartsWith(prefix, StringComparison.Ordinal)
                 ? "reported" : null, "workspace status " + prefix);
 
-        void AssertForgetHidden() => Wait(() =>
+        void Retry(string expectedStatus)
         {
-            var action = Find(window!, AutomationElement.AutomationIdProperty, forgetId);
-            return action is null || action.Current.IsOffscreen ? "hidden" : null;
-        }, "recovery action is hidden");
+            var button = Wait(() =>
+            {
+                var action = Find(window!, AutomationElement.AutomationIdProperty, retryId);
+                return action is not null && !action.Current.IsOffscreen && action.Current.IsEnabled ? action : null;
+            }, "visible enabled workspace retry");
+            Click(button);
+            Status(expectedStatus);
+            Require(LocateDialog(process!.Id, pickerTitle) is null, "Retry opened the native folder picker");
+        }
+
+        void AssertRecoveryHidden() => Wait(() =>
+        {
+            var forget = Find(window!, AutomationElement.AutomationIdProperty, forgetId);
+            var retry = Find(window!, AutomationElement.AutomationIdProperty, retryId);
+            return (forget is null || forget.Current.IsOffscreen) &&
+                (retry is null || retry.Current.IsOffscreen) ? "hidden" : null;
+        }, "recovery actions are hidden");
 
         void AssertCleared()
         {
             Status("Son çalışma alanı kaydı silindi.");
             AssertNoWorkspace();
-            AssertForgetHidden();
+            AssertRecoveryHidden();
             Require(!File.Exists(settings), "The failed workspace setting was not removed");
         }
 
@@ -305,7 +362,7 @@ internal static partial class Program
         {
             Status("Klasör seçerek başlayın");
             AssertNoWorkspace();
-            AssertForgetHidden();
+            AssertRecoveryHidden();
             Require(!File.Exists(settings), "Restart recreated the failed workspace setting");
         }
 
