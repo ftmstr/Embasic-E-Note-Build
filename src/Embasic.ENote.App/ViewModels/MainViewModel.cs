@@ -20,6 +20,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private readonly LastWorkspaceSettings _lastWorkspace = new();
     private long _workspaceRequest;
     private WorkspaceRoot? _workspace;
+    private bool _canForgetUnavailableWorkspace;
     private WorkspaceTreeNode? _selectedNode;
     private string _workspaceLabel = "Çalışma alanı seçilmedi";
     private string _statusText = "Klasör seçerek başlayın · Şifreli .emd şu anda kapalı";
@@ -35,6 +36,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _askFolderName = askFolderName;
         ChooseWorkspaceCommand = new RelayCommand(() => _ = ChooseWorkspaceAsync());
         CloseWorkspaceCommand = new RelayCommand(CloseWorkspace, () => _workspace is not null);
+        ForgetUnavailableWorkspaceCommand = new RelayCommand(ForgetUnavailableWorkspace);
         CreateFolderCommand = new RelayCommand(() => _ = CreateFolderAsync(), () => _workspace is not null);
         RefreshCommand = new RelayCommand(() => _ = RefreshAsync(), () => _workspace is not null);
     }
@@ -50,6 +52,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
     }
     public ICommand ChooseWorkspaceCommand { get; }
     public ICommand CloseWorkspaceCommand { get; }
+    public ICommand ForgetUnavailableWorkspaceCommand { get; }
+    public bool CanForgetUnavailableWorkspace
+    {
+        get => _canForgetUnavailableWorkspace;
+        private set => SetField(ref _canForgetUnavailableWorkspace, value);
+    }
     public ICommand CreateFolderCommand { get; }
     public ICommand RefreshCommand { get; }
     public string WorkspaceLabel { get => _workspaceLabel; private set => SetField(ref _workspaceLabel, value); }
@@ -85,12 +93,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     private void CloseWorkspace()
     {
-        try { _lastWorkspace.Forget(); }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or NotSupportedException)
-        {
-            StatusText = "Çalışma alanı kapatılamadı. Yerel ayar silinemedi.";
-            return;
-        }
+        if (!TryForgetWorkspace("Çalışma alanı kapatılamadı. Yerel ayar silinemedi.")) return;
 
         CancelPendingWorkspaceOpen();
         _workspace = null;
@@ -99,6 +102,27 @@ public sealed class MainViewModel : INotifyPropertyChanged
         WorkspaceLabel = "Çalışma alanı seçilmedi";
         StatusText = "Çalışma alanı kapatıldı. Açık notlar sekmelerinde kaldı.";
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CurrentWorkspace)));
+    }
+
+    private void ForgetUnavailableWorkspace()
+    {
+        if (!CanForgetUnavailableWorkspace ||
+            !TryForgetWorkspace("Son çalışma alanı kaydı silinemedi. Tekrar deneyin.")) return;
+
+        CancelPendingWorkspaceOpen();
+        CanForgetUnavailableWorkspace = false;
+        StatusText = "Son çalışma alanı kaydı silindi. Yeni bir klasör seçebilirsiniz.";
+    }
+
+    private bool TryForgetWorkspace(string failureStatus)
+    {
+        try { _lastWorkspace.Forget(); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            StatusText = failureStatus;
+            return false;
+        }
+        return true;
     }
 
     private async Task OpenWorkspaceAsync(Func<WorkspaceRoot?> open, bool remember)
@@ -113,6 +137,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
             InvalidDataException or JsonException or NotSupportedException)
         {
             if (request == _workspaceRequest)
+            {
+                if (!remember) CanForgetUnavailableWorkspace = true;
                 StatusText = remember ? "Çalışma alanı açılamadı. Klasörü kontrol edin."
                     : error switch
                     {
@@ -122,10 +148,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
                         UnauthorizedAccessException => "Son çalışma alanına erişilemiyor. Klasör seçin.",
                         _ => "Son çalışma alanı açılamadı. Klasör seçin."
                     };
+            }
             return;
         }
         if (request != _workspaceRequest || workspace is null) return;
 
+        CanForgetUnavailableWorkspace = false;
         _workspace = workspace;
         _selectedNode = null;
         Roots.Clear();
