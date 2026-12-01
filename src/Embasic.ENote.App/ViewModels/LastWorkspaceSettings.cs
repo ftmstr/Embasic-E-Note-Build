@@ -33,6 +33,12 @@ internal sealed class LastWorkspaceSettings
         catch (DirectoryNotFoundException) { return null; }
     }
 
+    public void Forget()
+    {
+        try { File.Delete(SettingsPath()); }
+        catch (DirectoryNotFoundException) { }
+    }
+
     public void Save(string path)
     {
         string target = SettingsPath();

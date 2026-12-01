@@ -34,6 +34,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _chooseWorkspace = chooseWorkspace;
         _askFolderName = askFolderName;
         ChooseWorkspaceCommand = new RelayCommand(() => _ = ChooseWorkspaceAsync());
+        CloseWorkspaceCommand = new RelayCommand(CloseWorkspace, () => _workspace is not null);
         CreateFolderCommand = new RelayCommand(() => _ = CreateFolderAsync(), () => _workspace is not null);
         RefreshCommand = new RelayCommand(() => _ = RefreshAsync(), () => _workspace is not null);
     }
@@ -48,6 +49,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (Roots.FirstOrDefault() is { } root) await root.RefreshAsync();
     }
     public ICommand ChooseWorkspaceCommand { get; }
+    public ICommand CloseWorkspaceCommand { get; }
     public ICommand CreateFolderCommand { get; }
     public ICommand RefreshCommand { get; }
     public string WorkspaceLabel { get => _workspaceLabel; private set => SetField(ref _workspaceLabel, value); }
@@ -80,6 +82,24 @@ public sealed class MainViewModel : INotifyPropertyChanged
         : Task.CompletedTask;
 
     public void CancelPendingWorkspaceOpen() => _workspaceRequest++;
+
+    private void CloseWorkspace()
+    {
+        try { _lastWorkspace.Forget(); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            StatusText = "Çalışma alanı kapatılamadı. Yerel ayar silinemedi.";
+            return;
+        }
+
+        CancelPendingWorkspaceOpen();
+        _workspace = null;
+        Roots.Clear();
+        SelectNode(null);
+        WorkspaceLabel = "Çalışma alanı seçilmedi";
+        StatusText = "Çalışma alanı kapatıldı. Açık notlar sekmelerinde kaldı.";
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CurrentWorkspace)));
+    }
 
     private async Task OpenWorkspaceAsync(Func<WorkspaceRoot?> open, bool remember)
     {
