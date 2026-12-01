@@ -20,7 +20,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private readonly LastWorkspaceSettings _lastWorkspace = new();
     private long _workspaceRequest;
     private WorkspaceRoot? _workspace;
-    private bool _canForgetUnavailableWorkspace;
+    private bool _hasUnavailableWorkspace;
+    private bool _retryingWorkspace;
     private WorkspaceTreeNode? _selectedNode;
     private string _workspaceLabel = "Çalışma alanı seçilmedi";
     private string _statusText = "Klasör seçerek başlayın · Şifreli .emd şu anda kapalı";
@@ -36,6 +37,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _askFolderName = askFolderName;
         ChooseWorkspaceCommand = new RelayCommand(() => _ = ChooseWorkspaceAsync());
         CloseWorkspaceCommand = new RelayCommand(CloseWorkspace, () => _workspace is not null);
+        RetryUnavailableWorkspaceCommand = new RelayCommand(() => _ = RetryUnavailableWorkspaceAsync(),
+            () => HasUnavailableWorkspace && !_retryingWorkspace);
         ForgetUnavailableWorkspaceCommand = new RelayCommand(ForgetUnavailableWorkspace);
         CreateFolderCommand = new RelayCommand(() => _ = CreateFolderAsync(), () => _workspace is not null);
         RefreshCommand = new RelayCommand(() => _ = RefreshAsync(), () => _workspace is not null);
@@ -52,11 +55,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
     }
     public ICommand ChooseWorkspaceCommand { get; }
     public ICommand CloseWorkspaceCommand { get; }
+    public ICommand RetryUnavailableWorkspaceCommand { get; }
     public ICommand ForgetUnavailableWorkspaceCommand { get; }
-    public bool CanForgetUnavailableWorkspace
+    public bool HasUnavailableWorkspace
     {
-        get => _canForgetUnavailableWorkspace;
-        private set => SetField(ref _canForgetUnavailableWorkspace, value);
+        get => _hasUnavailableWorkspace;
+        private set => SetField(ref _hasUnavailableWorkspace, value);
     }
     public ICommand CreateFolderCommand { get; }
     public ICommand RefreshCommand { get; }
@@ -85,9 +89,29 @@ public sealed class MainViewModel : INotifyPropertyChanged
     }
 
     public Task RestoreWorkspaceAsync() => _workspaceRequest == 0
-        ? OpenWorkspaceAsync(() => _lastWorkspace.Read() is { } path ? _storage.OpenExisting(path) : null,
-            remember: false)
+        ? OpenWorkspaceAsync(OpenRememberedWorkspace, remember: false)
         : Task.CompletedTask;
+
+    private WorkspaceRoot? OpenRememberedWorkspace() =>
+        _lastWorkspace.Read() is { } path ? _storage.OpenExisting(path) : null;
+
+    private async Task RetryUnavailableWorkspaceAsync()
+    {
+        if (!HasUnavailableWorkspace || _retryingWorkspace) return;
+
+        _retryingWorkspace = true;
+        CommandManager.InvalidateRequerySuggested();
+        try
+        {
+            StatusText = "Son çalışma alanı yeniden deneniyor…";
+            await OpenWorkspaceAsync(OpenRememberedWorkspace, remember: false, retry: true);
+        }
+        finally
+        {
+            _retryingWorkspace = false;
+            CommandManager.InvalidateRequerySuggested();
+        }
+    }
 
     public void CancelPendingWorkspaceOpen() => _workspaceRequest++;
 
@@ -106,11 +130,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     private void ForgetUnavailableWorkspace()
     {
-        if (!CanForgetUnavailableWorkspace ||
+        if (!HasUnavailableWorkspace ||
             !TryForgetWorkspace("Son çalışma alanı kaydı silinemedi. Tekrar deneyin.")) return;
 
         CancelPendingWorkspaceOpen();
-        CanForgetUnavailableWorkspace = false;
+        HasUnavailableWorkspace = false;
         StatusText = "Son çalışma alanı kaydı silindi. Yeni bir klasör seçebilirsiniz.";
     }
 
@@ -125,7 +149,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         return true;
     }
 
-    private async Task OpenWorkspaceAsync(Func<WorkspaceRoot?> open, bool remember)
+    private async Task OpenWorkspaceAsync(Func<WorkspaceRoot?> open, bool remember, bool retry = false)
     {
         long request = ++_workspaceRequest;
         WorkspaceRoot? workspace;
@@ -138,8 +162,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
         {
             if (request == _workspaceRequest)
             {
-                if (!remember) CanForgetUnavailableWorkspace = true;
-                StatusText = remember ? "Çalışma alanı açılamadı. Klasörü kontrol edin."
+                if (!remember)
+                {
+                    HasUnavailableWorkspace = true;
+                    CommandManager.InvalidateRequerySuggested();
+                }
+                string status = remember ? "Çalışma alanı açılamadı. Klasörü kontrol edin."
                     : error switch
                     {
                         JsonException or InvalidDataException or ArgumentException or NotSupportedException =>
@@ -148,12 +176,22 @@ public sealed class MainViewModel : INotifyPropertyChanged
                         UnauthorizedAccessException => "Son çalışma alanına erişilemiyor. Klasör seçin.",
                         _ => "Son çalışma alanı açılamadı. Klasör seçin."
                     };
+                StatusText = retry ? $"Yeniden deneme başarısız. {status}" : status;
             }
             return;
         }
-        if (request != _workspaceRequest || workspace is null) return;
+        if (request != _workspaceRequest) return;
+        if (workspace is null)
+        {
+            if (retry)
+            {
+                HasUnavailableWorkspace = false;
+                StatusText = "Son çalışma alanı kaydı bulunamadı. Yeni bir klasör seçebilirsiniz.";
+            }
+            return;
+        }
 
-        CanForgetUnavailableWorkspace = false;
+        HasUnavailableWorkspace = false;
         _workspace = workspace;
         _selectedNode = null;
         Roots.Clear();

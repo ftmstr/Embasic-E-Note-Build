@@ -70,9 +70,13 @@
                     <Button Content="Çalışma Alanını Kapat" Margin="0,0,0,6" Padding="8,5"
                             Command="{Binding CloseWorkspaceCommand}"
                             AutomationProperties.AutomationId="CloseWorkspaceButton"/>
+                    <Button Content="Son Çalışma Alanını Yeniden Dene" Margin="0,0,0,6" Padding="8,5"
+                            Command="{Binding RetryUnavailableWorkspaceCommand}"
+                            Visibility="{Binding HasUnavailableWorkspace, Converter={StaticResource WorkspaceRecoveryVisibility}}"
+                            AutomationProperties.AutomationId="RetryUnavailableWorkspaceButton"/>
                     <Button Content="Son Çalışma Alanı Kaydını Sil" Margin="0,0,0,6" Padding="8,5"
                             Command="{Binding ForgetUnavailableWorkspaceCommand}"
-                            Visibility="{Binding CanForgetUnavailableWorkspace, Converter={StaticResource WorkspaceRecoveryVisibility}}"
+                            Visibility="{Binding HasUnavailableWorkspace, Converter={StaticResource WorkspaceRecoveryVisibility}}"
                             AutomationProperties.AutomationId="ForgetUnavailableWorkspaceButton"/>
                     <TextBlock Text="{Binding WorkspaceLabel}"
                                TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource SecondaryInk}"
