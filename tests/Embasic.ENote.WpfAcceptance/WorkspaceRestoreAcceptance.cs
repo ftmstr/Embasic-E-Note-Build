@@ -121,6 +121,43 @@ internal static partial class Program
             TreeRow(second.Name);
             Require(ReadRemembered() == second.FullName, "Valid reselection failed to replace invalid settings");
             Console.WriteLine("1/1 workspace restore rejects malformed JSON and a relative path and recovers on reselection checks passed.");
+
+            string secondNote = Path.Combine(second.FullName, "Yeni.md");
+            OpenSource(window!, process!.Id, secondNote);
+            var openEditor = (ValuePattern)ById(window!, "MarkdownSourceText").GetCurrentPattern(ValuePattern.Pattern);
+            openEditor.SetValue("# Açık ve kaydedilmemiş");
+            using (File.Open(settings, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                Click(ById(window!, "CloseWorkspaceButton"));
+                Status("Çalışma alanı kapatılamadı.");
+                TreeRow(second.Name);
+                Require(ReadRemembered() == second.FullName, "A failed close changed the remembered folder");
+            }
+            Console.WriteLine("1/1 workspace close leaves the active tree and setting intact when Windows denies deletion checks passed.");
+
+            Click(ById(window!, "CloseWorkspaceButton"));
+            Status("Çalışma alanı kapatıldı.");
+            AssertNoWorkspace();
+            Require(!ById(window!, "CloseWorkspaceButton").Current.IsEnabled &&
+                Find(ById(window!, "WorkspaceTree"), AutomationElement.NameProperty, second.Name, ControlType.Text) is null &&
+                !File.Exists(settings), "Close retained the previous root or its setting");
+            Require(openEditor.Current.Value == "# Açık ve kaydedilmemiş" && File.ReadAllText(secondNote) == "# Yeni",
+                "Close dropped the open draft or changed the note on disk");
+            Console.WriteLine("1/1 workspace close clears the tree and setting while preserving an open unsaved draft checks passed.");
+
+            Require(process.CloseMainWindow(), "The window could not be closed after closing the workspace");
+            var discard = FindDialog(process.Id, "Embasic E-Note", "Yeni.md kaydedilmemiş");
+            Click(DialogButton(discard, ["7"], ["No", "Hayır"]));
+            WaitForStopped();
+            Start();
+            AssertNoWorkspace();
+            Require(Find(ById(window!, "WorkspaceTree"), AutomationElement.NameProperty, second.Name, ControlType.Text) is null &&
+                !File.Exists(settings), "Restart brought back the closed workspace");
+            Choose(second);
+            Restart();
+            Status("Son çalışma alanı yeniden açıldı.");
+            TreeRow(second.Name);
+            Console.WriteLine("1/1 workspace close prevents restart restoration until a folder is selected again checks passed.");
         }
         catch
         {

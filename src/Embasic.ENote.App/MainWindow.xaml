@@ -66,6 +66,9 @@
                             Command="{Binding ChooseWorkspaceCommand}"/>
                     <Button Content="Notlarda Ara… (Ctrl+Shift+F)" Margin="0,0,0,6" Padding="8,5"
                             Click="ShowWorkspaceSearch_Click" AutomationProperties.AutomationId="ShowWorkspaceSearchButton"/>
+                    <Button Content="Çalışma Alanını Kapat" Margin="0,0,0,6" Padding="8,5"
+                            Command="{Binding CloseWorkspaceCommand}"
+                            AutomationProperties.AutomationId="CloseWorkspaceButton"/>
                     <TextBlock Text="{Binding WorkspaceLabel}"
                                TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource SecondaryInk}"
                                AutomationProperties.Name="Seçili çalışma alanı"/>

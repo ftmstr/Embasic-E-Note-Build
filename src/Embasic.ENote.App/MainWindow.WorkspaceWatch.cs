@@ -13,7 +13,11 @@ public partial class MainWindow
     private void StartWorkspaceWatch()
     {
         StopWorkspaceWatch();
-        if (_viewModel.CurrentWorkspace is not { } root) return;
+        if (_viewModel.CurrentWorkspace is not { } root)
+        {
+            WorkspaceWatchStatus.Text = string.Empty;
+            return;
+        }
         try
         {
             _workspaceWatch = new WorkspaceWatch(root.FullPath);
