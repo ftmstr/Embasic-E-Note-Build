@@ -40,6 +40,7 @@ internal static partial class Program
         if (args is ["--workspace-reveal", var revealApplication])
         {
             CheckWorkspaceReveal(revealApplication);
+            CheckMarkdownPathClipboard(revealApplication);
             return;
         }
         if (args is ["--workspace-watch", var watchApplication])
