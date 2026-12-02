@@ -1,4 +1,5 @@
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -21,6 +22,21 @@ public partial class MainWindow
             if(FindEditor(VisualTreeHelper.GetChild(root,i)) is { } found)return found;
         return null;
     }
+    private void CopyMarkdownPath_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectedTab is not { IsInTrash: false } tab) return;
+
+        try
+        {
+            Clipboard.SetText(tab.FilePath, TextDataFormat.UnicodeText);
+            MarkdownStatusText.Text = "Notun tam yolu panoya kopyalandı.";
+        }
+        catch (ExternalException)
+        {
+            MarkdownStatusText.Text = "Panoya erişilemedi. Not yolunu yeniden kopyalamayı deneyin.";
+        }
+    }
+
     private void ShowFind_Click(object sender,RoutedEventArgs e)
     {
         MainSections.SelectedItem=MarkdownSectionTab;
