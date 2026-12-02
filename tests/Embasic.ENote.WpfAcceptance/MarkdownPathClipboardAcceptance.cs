@@ -49,6 +49,9 @@ internal static partial class Program
             CopyPath(first);
             Console.WriteLine("1/1 Markdown path clipboard contains the exact absolute Unicode and space path checks passed.");
 
+            var layoutTab = ByName(window, "Sayfa Düzeni (önizleme)", ControlType.TabItem);
+            var notesTab = ById(window, "MarkdownNotesTab");
+            Select(layoutTab);
             var orientation = ByName(window, "Sayfa yönünü seç", ControlType.ComboBox);
             Wait(() => SelectedLabel(orientation) == "Yatay" ? "loaded" : null, "saved landscape layout");
             var paper = ByName(window, "Kâğıt boyutu seç", ControlType.ComboBox);
@@ -58,6 +61,7 @@ internal static partial class Program
             Select(ByName(orientation, "Dikey", ControlType.ListItem));
             if (dropdown.Current.ExpandCollapseState == ExpandCollapseState.Expanded) dropdown.Collapse();
             Wait(() => SelectedLabel(orientation) == "Dikey" ? "changed" : null, "unsaved orientation");
+            Select(notesTab);
             Editor().SetValue(draft);
 
             OpenSource(window, process.Id, second);
@@ -68,14 +72,16 @@ internal static partial class Program
             CopyPath(first);
             Console.WriteLine("1/1 Markdown path clipboard tracks the active tab in both directions checks passed.");
 
-            Require(Editor().Current.Value == draft &&
-                SelectedLabel(orientation) == "Dikey" &&
-                SelectedLabel(paper).Contains("A5", StringComparison.Ordinal) &&
+            Require(Editor().Current.Value == draft, "Copying the path changed the open text");
+            Select(layoutTab);
+            Require(SelectedLabel(ByName(window, "Sayfa yönünü seç", ControlType.ComboBox)) == "Dikey" &&
+                SelectedLabel(ByName(window, "Kâğıt boyutu seç", ControlType.ComboBox)).Contains("A5", StringComparison.Ordinal) &&
                 File.ReadAllBytes(first).SequenceEqual(originalBytes) &&
                 File.ReadAllBytes(first + ".enote-layout.json").SequenceEqual(layoutBytes),
                 "Copying a path changed the draft, the in-memory page layout, or saved bytes");
             Console.WriteLine("1/1 Markdown path clipboard preserves unsaved text and page layout and both saved files checks passed.");
 
+            Select(notesTab);
             var close = ByName(window, "Sekmeyi Kapat", ControlType.Button);
             Click(close);
             var discard = FindDialog(process.Id, "Embasic E-Note", firstName + " kaydedilmemiş");
