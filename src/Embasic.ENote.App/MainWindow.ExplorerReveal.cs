@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -22,7 +23,8 @@ public partial class MainWindow
             status = $"Not Dosya Gezgini’nde seçildi: {Path.GetFileName(path)}";
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or
-            ArgumentException or NotSupportedException or COMException)
+            ArgumentException or NotSupportedException or COMException or
+            Microsoft.CSharp.RuntimeBinder.RuntimeBinderException)
         {
             status = error switch
             {
@@ -61,12 +63,73 @@ public partial class MainWindow
 
             // The child ID is relative to the parent and borrows storage from the full item ID.
             Marshal.ThrowExceptionForHR(SHOpenFolderAndSelectItems(folder, 1, [ILFindLastID(item)], 0));
+            ConfirmExplorerSelection(path);
         }
         finally
         {
             Marshal.FreeCoTaskMem(folder);
             Marshal.FreeCoTaskMem(item);
             CoUninitialize();
+        }
+    }
+
+    private static void ConfirmExplorerSelection(string path)
+    {
+        string parent = Path.GetDirectoryName(path)!;
+        string name = Path.GetFileName(path);
+        dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application", throwOnError: true)!)
+            ?? throw new IOException("Windows Shell Automation is unavailable.");
+
+        var elapsed = Stopwatch.StartNew();
+        do
+        {
+            if (TrySelectInOpenExplorerFolder((object)shell, parent, name, path)) return;
+            Thread.Sleep(100);
+        }
+        while (elapsed.Elapsed < TimeSpan.FromSeconds(5));
+
+        // The file may have moved while Explorer was loading the folder.
+        _ = File.GetAttributes(path);
+        throw new IOException("Windows Explorer did not confirm the requested selection.");
+    }
+
+    private static bool TrySelectInOpenExplorerFolder(object shell, string parent, string name, string path)
+    {
+        const int select = 1;
+        const int deselectOthers = 4;
+        const int ensureVisible = 8;
+        const int focus = 16;
+        dynamic windows = ((dynamic)shell).Windows();
+        int count = windows.Count;
+        for (int i = 0; i < count; i++)
+        {
+            try
+            {
+                dynamic? browser = windows.Item(i);
+                if (browser is null) continue;
+                dynamic view = browser.Document;
+                dynamic folder = view.Folder;
+                if (!string.Equals((string)folder.Self.Path, parent, StringComparison.OrdinalIgnoreCase)) continue;
+
+                if (IsSelected((object)view, path)) return true;
+                dynamic? item = folder.ParseName(name);
+                if (item is null) continue;
+                view.SelectItem(item, select | deselectOthers | ensureVisible | focus);
+                if (IsSelected((object)view, path)) return true;
+            }
+            catch (COMException)
+            {
+                // Explorer can rebuild the view while navigating to the requested folder.
+            }
+        }
+
+        return false;
+
+        static bool IsSelected(object view, string path)
+        {
+            dynamic items = ((dynamic)view).SelectedItems();
+            return items.Count == 1 &&
+                string.Equals((string)items.Item(0).Path, path, StringComparison.OrdinalIgnoreCase);
         }
     }
 
