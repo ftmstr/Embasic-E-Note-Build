@@ -194,7 +194,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private bool SaveTab(PlainMarkdownEditorTab tab)
+    private bool SaveTab(PlainMarkdownEditorTab tab, List<string>? batchErrors = null)
     {
         if (_fileOperationBusy) return false;
         try
@@ -209,8 +209,11 @@ public partial class MainWindow : Window
                                    ArgumentException or NotSupportedException)
         {
             _ = CheckSelectedRevisionAsync();
-            MessageBox.Show(this, "Kaydetme reddedildi. Haricî değişiklik veya erişim sorunu olabilir: "
-                + ex.Message, "Embasic E-Note", MessageBoxButton.OK, MessageBoxImage.Warning);
+            if (batchErrors is null)
+                MessageBox.Show(this, "Kaydetme reddedildi. Haricî değişiklik veya erişim sorunu olabilir: "
+                    + ex.Message, "Embasic E-Note", MessageBoxButton.OK, MessageBoxImage.Warning);
+            else
+                batchErrors.Add($"{tab.FilePath} — {ex.Message}");
             return false;
         }
     }
@@ -218,6 +221,30 @@ public partial class MainWindow : Window
     private void SaveMarkdown_Click(object sender, RoutedEventArgs e)
     {
         if (SelectedTab is { } tab) SaveTab(tab);
+    }
+
+    private static bool CanSaveInBatch(PlainMarkdownEditorTab tab) =>
+        !tab.IsInTrash && (tab.IsDirty || tab.IsLayoutDirty);
+
+    private void SaveAllMarkdown_Click(object sender, RoutedEventArgs e)
+    {
+        if (_fileOperationBusy) return;
+
+        var pending = _tabs.Where(CanSaveInBatch).ToArray();
+        var errors = new List<string>();
+        foreach (var tab in pending)
+            SaveTab(tab, errors);
+
+        int saved = pending.Length - errors.Count;
+        MarkdownStatusText.Text = $"Toplu kayıt: {saved} not kaydedildi, {errors.Count} not tam kaydedilemedi.";
+        if (errors.Count == 0) return;
+
+        const int maxShownErrors = 5;
+        string details = string.Join("\n\n", errors.Take(maxShownErrors));
+        if (errors.Count > maxShownErrors)
+            details += $"\n\n{errors.Count - maxShownErrors} hata daha var.";
+        MessageBox.Show(this, MarkdownStatusText.Text + "\n\n" + details,
+            "Toplu kayıt sonucu", MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 
     private void PrintPreview_Click(object sender, RoutedEventArgs e)
@@ -459,6 +486,10 @@ public partial class MainWindow : Window
 
     private void MarkdownTab_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName is nameof(PlainMarkdownEditorTab.IsDirty) or
+            nameof(PlainMarkdownEditorTab.IsLayoutDirty) or nameof(PlainMarkdownEditorTab.IsInTrash))
+            UpdateSaveAllMarkdownAction();
+
         if (e.PropertyName == nameof(PlainMarkdownEditorTab.Text) &&
             ReferenceEquals(sender, SelectedTab))
         {

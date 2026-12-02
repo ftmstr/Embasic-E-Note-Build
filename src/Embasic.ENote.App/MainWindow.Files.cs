@@ -34,10 +34,14 @@ public partial class MainWindow
         RevealWorkspaceNoteButton.IsEnabled = available && !_revealingWorkspaceNote;
         RevealExplorerNoteButton.IsEnabled = available && !_revealingExplorerNote;
         CopyMarkdownPathButton.IsEnabled = available;
+        UpdateSaveAllMarkdownAction();
         CloseOtherMarkdownButton.IsEnabled = SelectedTab is not null && _tabs.Count > 1;
         ExportMarkdownUdfButton.IsEnabled = ExportDocumentCopyButton.IsEnabled =
             PrintPreviewButton.IsEnabled = available;
     }
+
+    private void UpdateSaveAllMarkdownAction() =>
+        SaveAllMarkdownButton.IsEnabled = _tabs.Any(CanSaveInBatch);
 
     private async void CreateWorkspaceMarkdown_Click(object sender, RoutedEventArgs e)
     {
