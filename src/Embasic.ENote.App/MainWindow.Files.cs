@@ -32,6 +32,7 @@ public partial class MainWindow
     {
         bool available = SelectedTab is { IsInTrash: false };
         RevealWorkspaceNoteButton.IsEnabled = available && !_revealingWorkspaceNote;
+        RevealExplorerNoteButton.IsEnabled = available && !_revealingExplorerNote;
         ExportMarkdownUdfButton.IsEnabled = ExportDocumentCopyButton.IsEnabled =
             PrintPreviewButton.IsEnabled = available;
     }
