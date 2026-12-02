@@ -183,6 +183,9 @@
                                     <Button Content="RTF Düzenle (Ctrl+Alt+R)" Click="OpenRtf_Click" Padding="8,5" Margin="0,0,6,0"/>
                                     <Button Content="DOCX / ODT (Ctrl+Alt+D)" Click="OpenOfflineWord_Click" Padding="8,5" Margin="0,0,6,0"/>
                                     <Button Content="Kaydet (Ctrl+S)" Click="SaveMarkdown_Click" Padding="8,5" Margin="0,0,6,0"/>
+                                    <Button x:Name="SaveAllMarkdownButton" Content="Tümünü kaydet"
+                                            Click="SaveAllMarkdown_Click" IsEnabled="False" Padding="8,5" Margin="0,0,6,0"
+                                            AutomationProperties.AutomationId="SaveAllMarkdownButton"/>
                                     <Button x:Name="ExportDocumentCopyButton" Content="Dışa Aktar…" Click="ExportCopy_Click" IsEnabled="False" Padding="8,5" Margin="0,0,6,0" AutomationProperties.AutomationId="ExportDocumentCopyButton"/>
                                     <Button Content="Bul / Değiştir (Ctrl+F)" Click="ShowFind_Click" Padding="8,5" Margin="0,0,6,0" AutomationProperties.AutomationId="ShowFindButton"/>
                                     <Button x:Name="ExportMarkdownUdfButton" Content="UDF Kopyası" Click="ExportMarkdownUdf_Click"
