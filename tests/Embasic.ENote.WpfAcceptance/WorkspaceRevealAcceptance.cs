@@ -46,6 +46,12 @@ internal static partial class Program
             Click(DialogButton(chooser, ["1"], ["Select Folder", "Select folder", "Klasör Seç", "Klasörü Seç"]));
             WaitClosed(process.Id, title);
             Require(!ById(window, "RevealExplorerNoteButton").Current.IsEnabled, "Explorer was available without an open note");
+            if (GetShellWindow() == IntPtr.Zero)
+            {
+                using var launch = Process.Start(Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"));
+                Wait(() => GetShellWindow() != IntPtr.Zero ? "ready" : null, "interactive Explorer shell");
+            }
             dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application", throwOnError: true)!)
                 ?? throw new IOException("Windows Shell Automation is unavailable");
 
@@ -160,19 +166,28 @@ internal static partial class Program
             {
                 ExplorerAction("Not Dosya Gezgini’nde seçildi:");
                 string folder = Path.GetDirectoryName(path)!;
-                var browser = Wait(() =>
+                object browser;
+                try
                 {
-                    dynamic? candidate = FindExplorerFolder(folder);
-                    if (candidate is null) return null;
-                    try
+                    browser = Wait(() =>
                     {
-                        dynamic selected = candidate.Document.SelectedItems();
-                        return selected.Count == 1 &&
-                            string.Equals((string)selected.Item(0).Path, path, StringComparison.OrdinalIgnoreCase)
-                            ? (object)candidate : null;
-                    }
-                    catch (COMException) { return null; }
-                }, "real Explorer selection for " + path);
+                        dynamic? candidate = FindExplorerFolder(folder);
+                        if (candidate is null) return null;
+                        try
+                        {
+                            dynamic selected = candidate.Document.SelectedItems();
+                            return selected.Count == 1 &&
+                                string.Equals((string)selected.Item(0).Path, path, StringComparison.OrdinalIgnoreCase)
+                                ? (object)candidate : null;
+                        }
+                        catch (COMException) { return null; }
+                    }, "real Explorer selection for " + path);
+                }
+                catch (TimeoutException)
+                {
+                    DescribeExplorerWindows();
+                    throw;
+                }
 
                 ((dynamic)browser).Quit();
                 Wait(() => FindExplorerFolder(folder) is null ? "closed" : null, "fixture Explorer window closed");
@@ -204,15 +219,35 @@ internal static partial class Program
                     if (browser is null) continue;
                     try
                     {
-                        if (string.Equals(Path.GetFileName((string)browser.FullName), "explorer.exe", StringComparison.OrdinalIgnoreCase) &&
-                            Uri.TryCreate((string)browser.LocationURL, UriKind.Absolute, out var uri) &&
-                            uri.IsFile && string.Equals(uri.LocalPath, folder, StringComparison.OrdinalIgnoreCase))
+                        string browserFolder = browser.Document.Folder.Self.Path;
+                        if (string.Equals(browserFolder, folder, StringComparison.OrdinalIgnoreCase))
                             return browser;
                     }
                     catch (COMException) { }
                 }
 
                 return null;
+            }
+
+            void DescribeExplorerWindows()
+            {
+                dynamic windows = shell.Windows();
+                int count = windows.Count;
+                Console.WriteLine($"Explorer diagnostics: shell={GetShellWindow()}, registered windows={count}");
+                for (int i = 0; i < count; i++)
+                {
+                    dynamic? browser = windows.Item(i);
+                    if (browser is null) continue;
+                    try
+                    {
+                        string browserFolder = browser.Document.Folder.Self.Path;
+                        dynamic selected = browser.Document.SelectedItems();
+                        Console.WriteLine($"Explorer folder {browserFolder}; selected items {selected.Count}");
+                        for (int j = 0; j < (int)selected.Count; j++)
+                            Console.WriteLine($"Explorer selection {(string)selected.Item(j).Path}");
+                    }
+                    catch (COMException error) { Console.WriteLine($"Explorer automation HRESULT: {error.HResult:X8}"); }
+                }
             }
 
             void AssertSelection(string parentLabel, string noteLabel = name)
@@ -247,4 +282,6 @@ internal static partial class Program
             return path;
         }
     }
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern IntPtr GetShellWindow();
 }

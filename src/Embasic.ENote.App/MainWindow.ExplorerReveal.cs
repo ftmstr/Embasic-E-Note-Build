@@ -50,16 +50,21 @@ public partial class MainWindow
         const uint coinitMultithreaded = 0;
         Marshal.ThrowExceptionForHR(CoInitializeEx(IntPtr.Zero, coinitMultithreaded));
         IntPtr item = IntPtr.Zero;
+        IntPtr folder = IntPtr.Zero;
         try
         {
             Marshal.ThrowExceptionForHR(SHParseDisplayName(path, IntPtr.Zero, out item, 0, IntPtr.Zero));
-            if (item == IntPtr.Zero) throw new IOException("Windows Shell did not resolve the note.");
+            Marshal.ThrowExceptionForHR(SHParseDisplayName(Path.GetDirectoryName(path)!, IntPtr.Zero,
+                out folder, 0, IntPtr.Zero));
+            if (item == IntPtr.Zero || folder == IntPtr.Zero)
+                throw new IOException("Windows Shell did not resolve the note or its folder.");
 
-            // With no child array, the fully qualified item identifies the file to select.
-            Marshal.ThrowExceptionForHR(SHOpenFolderAndSelectItems(item, 0, IntPtr.Zero, 0));
+            // The child ID is relative to the parent and borrows storage from the full item ID.
+            Marshal.ThrowExceptionForHR(SHOpenFolderAndSelectItems(folder, 1, [ILFindLastID(item)], 0));
         }
         finally
         {
+            Marshal.FreeCoTaskMem(folder);
             Marshal.FreeCoTaskMem(item);
             CoUninitialize();
         }
@@ -76,5 +81,8 @@ public partial class MainWindow
         uint attributesToRead, IntPtr attributes);
 
     [DllImport("shell32.dll", ExactSpelling = true)]
-    private static extern int SHOpenFolderAndSelectItems(IntPtr item, uint childCount, IntPtr children, uint flags);
+    private static extern IntPtr ILFindLastID(IntPtr item);
+
+    [DllImport("shell32.dll", ExactSpelling = true)]
+    private static extern int SHOpenFolderAndSelectItems(IntPtr folder, uint childCount, [In] IntPtr[] children, uint flags);
 }
