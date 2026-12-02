@@ -22,6 +22,7 @@ public partial class MainWindow : Window
     private readonly MainViewModel _viewModel;
     private bool _darkTheme;
     private bool _syncingPageControls;
+    private string? _lastClosedMarkdownPath;
     private readonly PlainMarkdownDocumentStore _noteStore = new();
     private readonly DocumentPageSettingsStore _pageStore = new();
     private readonly ObservableCollection<PlainMarkdownEditorTab> _tabs = new();
@@ -321,8 +322,18 @@ public partial class MainWindow : Window
             RemoveMarkdownTab(tab);
     }
 
+    private void ReopenLastMarkdown_Click(object sender, RoutedEventArgs e)
+    {
+        if (_fileOperationBusy || _lastClosedMarkdownPath is not { } path || !OpenMarkdown(path)) return;
+
+        _lastClosedMarkdownPath = null;
+        UpdateDocumentActions();
+        MarkdownStatusText.Text = "Son kapatılan not açıldı: " + Path.GetFileName(path);
+    }
+
     private void RemoveMarkdownTab(PlainMarkdownEditorTab tab)
     {
+        if (!tab.IsInTrash) _lastClosedMarkdownPath = tab.FilePath;
         tab.PropertyChanged -= MarkdownTab_PropertyChanged;
         _tabs.Remove(tab);
         UpdateDocumentActions();
