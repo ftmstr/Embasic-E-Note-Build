@@ -36,6 +36,7 @@ public partial class MainWindow
         CopyMarkdownPathButton.IsEnabled = available;
         UpdateSaveAllMarkdownAction();
         CloseOtherMarkdownButton.IsEnabled = SelectedTab is not null && _tabs.Count > 1;
+        ReopenLastMarkdownButton.IsEnabled = _lastClosedMarkdownPath is not null;
         ExportMarkdownUdfButton.IsEnabled = ExportDocumentCopyButton.IsEnabled =
             PrintPreviewButton.IsEnabled = available;
     }

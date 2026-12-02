@@ -73,6 +73,7 @@ internal static partial class Program
             CheckEditorWorkflow(editorApplication);
             CheckCloseOtherMarkdownTabs(editorApplication);
             CheckSaveAllMarkdownTabs(editorApplication);
+            CheckReopenLastMarkdownTab(editorApplication);
             return;
         }
         if (args is ["--pdf-save-dialog", var application, var promptQueue, var outputDirectory])

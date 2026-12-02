@@ -196,6 +196,9 @@
                                     <Button x:Name="CloseOtherMarkdownButton" Content="Diğer sekmeleri kapat"
                                             Click="CloseOtherMarkdown_Click" IsEnabled="False" Padding="8,5"
                                             AutomationProperties.AutomationId="CloseOtherMarkdownButton"/>
+                                    <Button x:Name="ReopenLastMarkdownButton" Content="Son kapatılan notu aç"
+                                            Click="ReopenLastMarkdown_Click" IsEnabled="False" Padding="8,5" Margin="6,0,0,0"
+                                            AutomationProperties.AutomationId="ReopenLastMarkdownButton"/>
                                     <TextBlock Text="Görünüm:" VerticalAlignment="Center" Margin="16,0,5,0"/>
                                     <ComboBox x:Name="MarkdownModeSelector" Width="130" Height="30"
                                               SelectedIndex="2" SelectionChanged="MarkdownMode_Changed"
