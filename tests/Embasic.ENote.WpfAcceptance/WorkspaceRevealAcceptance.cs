@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Windows.Automation;
@@ -44,6 +45,15 @@ internal static partial class Program
             ((ValuePattern)field.GetCurrentPattern(ValuePattern.Pattern)).SetValue(root.FullName);
             Click(DialogButton(chooser, ["1"], ["Select Folder", "Select folder", "Klasör Seç", "Klasörü Seç"]));
             WaitClosed(process.Id, title);
+            Require(!ById(window, "RevealExplorerNoteButton").Current.IsEnabled, "Explorer was available without an open note");
+            if (GetShellWindow() == IntPtr.Zero)
+            {
+                using var launch = Process.Start(Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"));
+                Wait(() => GetShellWindow() != IntPtr.Zero ? "ready" : null, "interactive Explorer shell");
+            }
+            dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application", throwOnError: true)!)
+                ?? throw new IOException("Windows Shell Automation is unavailable");
 
             Open(duplicate, "# Diğer not");
             Open(target, "# Doğru not");
@@ -53,6 +63,12 @@ internal static partial class Program
             AssertEditor(draft);
             Require(File.ReadAllText(target) == "# Doğru not", "Locating draft wrote to disk");
             Console.WriteLine("1/1 workspace reveal opens nested Unicode branches and selects a virtualized note without losing the draft checks passed.");
+
+            ShowInExplorer(target);
+            AssertSelection(branch.Name);
+            AssertEditor(draft);
+            Require(File.ReadAllText(target) == "# Doğru not", "Explorer selection wrote the active draft to disk");
+            Console.WriteLine("1/1 Explorer reveal selects the saved Unicode and space path and preserves the active draft and workspace selection checks passed.");
 
             SelectTab(name);
             AssertEditor("# Diğer not");
@@ -68,6 +84,11 @@ internal static partial class Program
             AssertEditor("# Dış not");
             Console.WriteLine("1/1 workspace reveal rejects an outside note in a similarly named sibling folder checks passed.");
 
+            ShowInExplorer(external);
+            AssertEditor("# Dış not");
+            AssertSelection(duplicateBranch.Name);
+            Console.WriteLine("1/1 Explorer reveal selects the explicitly opened outside Markdown without changing the workspace tree checks passed.");
+
             SelectTab(name + " *");
             string renamed = Path.Combine(branch.FullName, "Yeniden.md");
             File.Move(target, renamed);
@@ -75,8 +96,17 @@ internal static partial class Program
             AssertSelection(duplicateBranch.Name);
             AssertEditor(draft);
             Require(File.ReadAllText(renamed) == "# Doğru not" && !File.Exists(target), "Locating a renamed note changed disk");
+            ExplorerUnavailable();
+            Require(File.ReadAllText(renamed) == "# Doğru not" && !File.Exists(target),
+                "Explorer changed the renamed note or recreated its old path");
+            Console.WriteLine("1/1 Explorer reveal reports a moved Markdown path and preserves the draft and moved note checks passed.");
+
             File.Move(renamed, target);
+            ShowInExplorer(target);
             File.Delete(target);
+            ExplorerUnavailable();
+            Require(!File.Exists(target), "Explorer recreated the deleted source");
+            Console.WriteLine("1/1 Explorer reveal reports a deleted Markdown path and preserves the draft without opening its folder checks passed.");
             Reveal("Açık not çalışma alanındaki bu konumda bulunamadı.");
             AssertSelection(duplicateBranch.Name);
             AssertEditor(draft);
@@ -132,6 +162,94 @@ internal static partial class Program
                     button.Current.IsEnabled ? "reported" : null, "reveal status " + status);
             }
 
+            void ShowInExplorer(string path)
+            {
+                ExplorerAction("Not Dosya Gezgini’nde seçildi:");
+                string folder = Path.GetDirectoryName(path)!;
+                object browser;
+                try
+                {
+                    browser = Wait(() =>
+                    {
+                        dynamic? candidate = FindExplorerFolder(folder);
+                        if (candidate is null) return null;
+                        try
+                        {
+                            dynamic selected = candidate.Document.SelectedItems();
+                            return selected.Count == 1 &&
+                                string.Equals((string)selected.Item(0).Path, path, StringComparison.OrdinalIgnoreCase)
+                                ? (object)candidate : null;
+                        }
+                        catch (COMException) { return null; }
+                    }, "real Explorer selection for " + path);
+                }
+                catch (TimeoutException)
+                {
+                    DescribeExplorerWindows();
+                    throw;
+                }
+
+                ((dynamic)browser).Quit();
+                Wait(() => FindExplorerFolder(folder) is null ? "closed" : null, "fixture Explorer window closed");
+            }
+
+            void ExplorerUnavailable()
+            {
+                ExplorerAction("Not diskteki bu konumda bulunamadı.");
+                AssertEditor(draft);
+                Require(FindExplorerFolder(branch.FullName) is null, "Explorer opened on a stale note path");
+            }
+
+            void ExplorerAction(string status)
+            {
+                var button = ById(window, "RevealExplorerNoteButton");
+                Wait(() => button.Current.IsEnabled ? "ready" : null, "Explorer button enabled");
+                Click(button);
+                Wait(() => ById(window, "MarkdownStatusText").Current.Name.StartsWith(status, StringComparison.Ordinal) &&
+                    button.Current.IsEnabled ? "reported" : null, "Explorer status " + status);
+            }
+
+            object? FindExplorerFolder(string folder)
+            {
+                dynamic windows = shell.Windows();
+                int count = windows.Count;
+                for (int i = 0; i < count; i++)
+                {
+                    dynamic? browser = windows.Item(i);
+                    if (browser is null) continue;
+                    try
+                    {
+                        string browserFolder = browser.Document.Folder.Self.Path;
+                        if (string.Equals(browserFolder, folder, StringComparison.OrdinalIgnoreCase))
+                            return browser;
+                    }
+                    catch (COMException) { }
+                }
+
+                return null;
+            }
+
+            void DescribeExplorerWindows()
+            {
+                dynamic windows = shell.Windows();
+                int count = windows.Count;
+                Console.WriteLine($"Explorer diagnostics: shell={GetShellWindow()}, registered windows={count}");
+                for (int i = 0; i < count; i++)
+                {
+                    dynamic? browser = windows.Item(i);
+                    if (browser is null) continue;
+                    try
+                    {
+                        string browserFolder = browser.Document.Folder.Self.Path;
+                        dynamic selected = browser.Document.SelectedItems();
+                        Console.WriteLine($"Explorer folder {browserFolder}; selected items {selected.Count}");
+                        for (int j = 0; j < (int)selected.Count; j++)
+                            Console.WriteLine($"Explorer selection {(string)selected.Item(j).Path}");
+                    }
+                    catch (COMException error) { Console.WriteLine($"Explorer automation HRESULT: {error.HResult:X8}"); }
+                }
+            }
+
             void AssertSelection(string parentLabel, string noteLabel = name)
             {
                 var tree = ById(window, "WorkspaceTree");
@@ -164,4 +282,6 @@ internal static partial class Program
             return path;
         }
     }
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern IntPtr GetShellWindow();
 }

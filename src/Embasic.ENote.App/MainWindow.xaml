@@ -174,6 +174,9 @@
                                     <Button x:Name="RevealWorkspaceNoteButton" Content="Ağaçta göster"
                                             Click="RevealWorkspaceNote_Click" IsEnabled="False" Padding="8,5" Margin="0,0,6,0"
                                             AutomationProperties.AutomationId="RevealWorkspaceNoteButton"/>
+                                    <Button x:Name="RevealExplorerNoteButton" Content="Dosya Gezgini’nde göster"
+                                            Click="RevealExplorerNote_Click" IsEnabled="False" Padding="8,5" Margin="0,0,6,0"
+                                            AutomationProperties.AutomationId="RevealExplorerNoteButton"/>
                                     <Button Content="RTF Düzenle (Ctrl+Alt+R)" Click="OpenRtf_Click" Padding="8,5" Margin="0,0,6,0"/>
                                     <Button Content="DOCX / ODT (Ctrl+Alt+D)" Click="OpenOfflineWord_Click" Padding="8,5" Margin="0,0,6,0"/>
                                     <Button Content="Kaydet (Ctrl+S)" Click="SaveMarkdown_Click" Padding="8,5" Margin="0,0,6,0"/>
