@@ -278,8 +278,27 @@ public partial class MainWindow : Window
     private void CloseMarkdown_Click(object sender, RoutedEventArgs e)
     {
         if (SelectedTab is not { } tab || !ConfirmCloseTab(tab)) return;
+        RemoveMarkdownTab(tab);
+    }
+
+    private void CloseOtherMarkdown_Click(object sender, RoutedEventArgs e)
+    {
+        if (_fileOperationBusy || SelectedTab is not { } active || _tabs.Count < 2) return;
+
+        var otherTabs = _tabs.Where(tab => !ReferenceEquals(tab, active)).ToArray();
+        foreach (var tab in otherTabs)
+            if (!ConfirmCloseTab(tab)) return;
+
+        // Keep every tab open until all decisions and requested saves have succeeded.
+        foreach (var tab in otherTabs)
+            RemoveMarkdownTab(tab);
+    }
+
+    private void RemoveMarkdownTab(PlainMarkdownEditorTab tab)
+    {
         tab.PropertyChanged -= MarkdownTab_PropertyChanged;
         _tabs.Remove(tab);
+        UpdateDocumentActions();
     }
 
     private void Window_Closing(object? sender, CancelEventArgs e)

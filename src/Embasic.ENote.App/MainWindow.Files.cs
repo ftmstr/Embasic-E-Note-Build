@@ -34,6 +34,7 @@ public partial class MainWindow
         RevealWorkspaceNoteButton.IsEnabled = available && !_revealingWorkspaceNote;
         RevealExplorerNoteButton.IsEnabled = available && !_revealingExplorerNote;
         CopyMarkdownPathButton.IsEnabled = available;
+        CloseOtherMarkdownButton.IsEnabled = SelectedTab is not null && _tabs.Count > 1;
         ExportMarkdownUdfButton.IsEnabled = ExportDocumentCopyButton.IsEnabled =
             PrintPreviewButton.IsEnabled = available;
     }
