@@ -71,6 +71,7 @@ internal static partial class Program
         if (args is ["--editor-workflow", var editorApplication])
         {
             CheckEditorWorkflow(editorApplication);
+            CheckCloseOtherMarkdownTabs(editorApplication);
             return;
         }
         if (args is ["--pdf-save-dialog", var application, var promptQueue, var outputDirectory])

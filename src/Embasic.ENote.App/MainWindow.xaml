@@ -189,7 +189,10 @@
                                             IsEnabled="False" Padding="8,5" Margin="0,0,6,0"/>
                                     <Button x:Name="PrintPreviewButton" Content="Baskı Önizlemesi (Ctrl+P)"
                                             Click="PrintPreview_Click" IsEnabled="False" Padding="8,5" Margin="0,0,6,0"/>
-                                    <Button Content="Sekmeyi Kapat" Click="CloseMarkdown_Click" Padding="8,5"/>
+                                    <Button Content="Sekmeyi Kapat" Click="CloseMarkdown_Click" Padding="8,5" Margin="0,0,6,0"/>
+                                    <Button x:Name="CloseOtherMarkdownButton" Content="Diğer sekmeleri kapat"
+                                            Click="CloseOtherMarkdown_Click" IsEnabled="False" Padding="8,5"
+                                            AutomationProperties.AutomationId="CloseOtherMarkdownButton"/>
                                     <TextBlock Text="Görünüm:" VerticalAlignment="Center" Margin="16,0,5,0"/>
                                     <ComboBox x:Name="MarkdownModeSelector" Width="130" Height="30"
                                               SelectedIndex="2" SelectionChanged="MarkdownMode_Changed"
