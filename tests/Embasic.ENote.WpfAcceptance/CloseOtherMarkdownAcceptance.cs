@@ -62,7 +62,7 @@ internal static partial class Program
             RequireAllDraftsOpen();
             Require(File.ReadAllBytes(savePath).SequenceEqual(saveSource) &&
                 File.ReadAllBytes(discardPath).SequenceEqual(discardSource), "Cancel wrote pending drafts");
-            Console.WriteLine("1/1 close other Markdown tabs cancels the batch after an earlier discard decision without closing any draft checks passed.");
+
 
             const string foreignWrite = "# Haricî değişiklik";
             File.WriteAllText(savePath, foreignWrite);
@@ -80,11 +80,28 @@ internal static partial class Program
 
             Click(closeOthers);
             Answer(saveName, ["6"], ["Yes", "Evet"]);
+            cancelPrompt = Answer(discardName, ["2"], ["Cancel", "İptal"]);
+            Wait(() => !IsWindowVisible(cancelPrompt) ? "closed" : null, "cancel prompt closed after an approved save");
+            Require(Tab(saveName) is not null && Tab(discardName + " *") is not null &&
+                File.ReadAllText(savePath) == saved && File.ReadAllBytes(discardPath).SequenceEqual(discardSource),
+                "A later cancel closed a tab, rolled back an approved save, or wrote an unapproved draft");
+            RequireActiveDraft();
+            Console.WriteLine("1/1 close other Markdown tabs cancels the batch after a discard or completed save without closing any tabs checks passed.");
+
+            const string finalSaved = "# İkinci onaylı kaydetme";
+            Select(ByName(window, saveName, ControlType.TabItem));
+            Wait(() => Editor().Current.Value == saved ? "active" : null, "saved note active again");
+            Editor().SetValue(finalSaved);
+            Select(ByName(window, activeName + " *", ControlType.TabItem));
+            RequireActiveDraft();
+
+            Click(closeOthers);
+            Answer(saveName, ["6"], ["Yes", "Evet"]);
             Answer(discardName, ["7"], ["No", "Hayır"]);
             Wait(() => Tab(saveName) is null && Tab(discardName + " *") is null &&
                 !closeOthers.Current.IsEnabled ? "closed" : null, "only the active note remains");
 
-            Require(File.ReadAllText(savePath) == saved, "The approved draft was not saved before closing");
+            Require(File.ReadAllText(savePath) == finalSaved, "The approved draft was not saved before closing");
             Console.WriteLine("1/1 close other Markdown tabs saves the approved note and closes its tab checks passed.");
             Require(File.ReadAllBytes(discardPath).SequenceEqual(discardSource), "Discard overwrote the saved note");
             Console.WriteLine("1/1 close other Markdown tabs discards the chosen draft while keeping original disk bytes checks passed.");
