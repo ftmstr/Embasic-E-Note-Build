@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Documents;
@@ -68,16 +70,39 @@ internal static partial class Program
             editor=ById(window,"MarkdownSourceText");value=(ValuePattern)editor.GetCurrentPattern(ValuePattern.Pattern);
             value.SetValue(edited);
             Console.WriteLine("1/1 TUR73 Turkish matching and live tab search isolation checks passed.");
+            editor.SetFocus();EditorControlKey(0x48);
+            Wait(()=>ById(window,"ReplaceTermBox").Current.HasKeyboardFocus?"focused":null,"Ctrl+H replace focus");
+            EditorKeybd(0x11,0,0,UIntPtr.Zero);EditorKeybd(0x10,0,0,UIntPtr.Zero);
+            EditorKeybd(0x46,0,0,UIntPtr.Zero);EditorKeybd(0x46,0,2,UIntPtr.Zero);
+            EditorKeybd(0x10,0,2,UIntPtr.Zero);EditorKeybd(0x11,0,2,UIntPtr.Zero);
+            Wait(()=>Find(window,AutomationElement.AutomationIdProperty,"WorkspaceSearchQuery",ControlType.Edit) is { } q && q.Current.HasKeyboardFocus?"workspace":null,"Ctrl+Shift+F workspace search");
+            EditorControlKey(0x46);
+            Wait(()=>ById(window,"SearchTermBox").Current.HasKeyboardFocus?"focused":null,"Ctrl+F returns to document search");
+            Require(ById(window,"ShowFindButton").Current.Name.Contains("Ctrl+F"),"Find button lacks accessible shortcut name");
+            Click(ById(window,"ThemeToggleButton"));
+            Wait(()=>ById(window,"ShowFindButton").Current.IsEnabled?"enabled":null,"find in alternate theme");
+            Click(ById(window,"ThemeToggleButton"));
+            editor=ById(window,"MarkdownSourceText");value=(ValuePattern)editor.GetCurrentPattern(ValuePattern.Pattern);
+            Require(value.Current.Value==edited,"Search shortcuts or theme toggle changed draft");
+            Console.WriteLine("1/1 TUR73 document/workspace shortcuts and theme command accessibility checks passed.");
 
             string copy=Path.Combine(folder.FullName,"Çığ ve Ölçü.md");
             Click(ById(window,"SaveAsMarkdownButton"));
             var saveAs=Dialog(process.Id,"Farklı kaydet (.md)");
-            Click(DialogButton(saveAs,["2"],["Cancel","İptal"]));WaitClosed(process.Id,"Farklı kaydet (.md)");
+            Click(ById(saveAs,"SaveAsCancelButton"));WaitClosed(process.Id,"Farklı kaydet (.md)");
             Require(!File.Exists(copy)&&File.ReadAllText(source)==original&&value.Current.Value==edited,"Save As cancellation changed source/draft");
             Console.WriteLine("1/1 TUR73 Save As cancellation preserves source and draft checks passed.");
+            // Exercise the actual File menu command, not just its duplicate toolbar button.
+            var fileMenu=ById(window,"MarkdownFileMenu");
+            ((ExpandCollapsePattern)fileMenu.GetCurrentPattern(ExpandCollapsePattern.Pattern)).Expand();
+            Click(ById(fileMenu,"SaveAsMarkdownMenu"));
+            var menuDialog=Dialog(process.Id,"Farklı kaydet (.md)");
+            Click(ById(menuDialog,"SaveAsCancelButton"));WaitClosed(process.Id,"Farklı kaydet (.md)");
+            Require(value.Current.Value==edited&&File.ReadAllText(source)==original,"File menu Save As cancellation changed draft");
+            Console.WriteLine("1/1 TUR73 File menu Save As command checks passed.");
             string occupied=Path.Combine(folder.FullName,"occupied.md");File.WriteAllText(occupied,"existing");
             Click(ById(window,"SaveAsMarkdownButton"));saveAs=Dialog(process.Id,"Farklı kaydet (.md)");
-            FileName(saveAs).SetValue(occupied);Click(DialogButton(saveAs,["1"],["Save","Kaydet"]));
+            SubmitSaveAs(saveAs,occupied);
             var saveWarning=FindDialog(process.Id,"Farklı kaydetme hatası","Farklı kaydetme tamamlanamadı");
             Click(DialogButton(saveWarning,["1","2"],["OK","Tamam"]));WaitClosed(process.Id,"Farklı kaydetme hatası");
             Require(File.ReadAllText(occupied)=="existing"&&File.ReadAllText(source)==original&&value.Current.Value==edited,"Save As collision changed source/draft/target");
@@ -90,6 +115,25 @@ internal static partial class Program
             Require(File.ReadAllText(peer)=="İ i i"&&value.Current.Value==edited,"Save As changed open peer or source draft");
             Console.WriteLine("1/1 TUR73 Save As refuses orphan sidecar and open target checks passed.");
 
+            var denied=Directory.CreateDirectory(Path.Combine(folder.FullName,"denied"));
+            using(var identity=WindowsIdentity.GetCurrent())
+            {
+                var originalAcl=denied.GetAccessControl(AccessControlSections.Access);
+                var restricted=denied.GetAccessControl(AccessControlSections.Access);
+                restricted.AddAccessRule(new FileSystemAccessRule(identity.User!,FileSystemRights.CreateFiles|FileSystemRights.CreateDirectories,AccessControlType.Deny));
+                denied.SetAccessControl(restricted);
+                try
+                {
+                    bool blocked=false;
+                    try{using var probe=File.Create(Path.Combine(denied.FullName,"probe"));}catch(UnauthorizedAccessException){blocked=true;}
+                    Require(blocked,"Windows did not deny target directory creation");
+                    RejectSaveAs(Path.Combine(denied.FullName,"ACL.md"));
+                    Require(!Directory.EnumerateFileSystemEntries(denied.FullName).Any()&&File.ReadAllText(source)==original&&value.Current.Value==edited,"ACL refusal changed source, target or draft");
+                }
+                finally{denied.SetAccessControl(originalAcl);}
+            }
+            Console.WriteLine("1/1 TUR73 Save As real Windows ACL refusal preserves draft checks passed.");
+
             Select(ByName(window,"Sayfa Düzeni (önizleme)",ControlType.TabItem));
             var combo=ByName(window,"Sayfa yönünü seç",ControlType.ComboBox);
             var dropdown=(ExpandCollapsePattern)combo.GetCurrentPattern(ExpandCollapsePattern.Pattern);
@@ -100,7 +144,7 @@ internal static partial class Program
             editor=ById(window,"MarkdownSourceText");value=(ValuePattern)editor.GetCurrentPattern(ValuePattern.Pattern);
             editor.SetFocus();EditorKeybd(0x11,0,0,UIntPtr.Zero);EditorKeybd(0x10,0,0,UIntPtr.Zero);
             EditorKeybd(0x53,0,0,UIntPtr.Zero);EditorKeybd(0x53,0,2,UIntPtr.Zero);EditorKeybd(0x10,0,2,UIntPtr.Zero);EditorKeybd(0x11,0,2,UIntPtr.Zero);
-            saveAs=Dialog(process.Id,"Farklı kaydet (.md)");FileName(saveAs).SetValue(copy);Click(DialogButton(saveAs,["1"],["Save","Kaydet"]));
+            saveAs=Dialog(process.Id,"Farklı kaydet (.md)");SubmitSaveAs(saveAs,copy);
             Wait(()=>Find(window,AutomationElement.NameProperty,"Çığ ve Ölçü.md",ControlType.TabItem),"new saved tab title");
             Require(File.ReadAllText(copy)==edited&&File.ReadAllText(source)==original&&File.ReadAllBytes(source+".enote-layout.json").SequenceEqual(oldLayout)
                 &&new DocumentPageSettingsStore().Read(copy).Settings.Landscape
@@ -111,10 +155,18 @@ internal static partial class Program
             Wait(()=>File.ReadAllText(copy)==edited+"!"?"saved":null,"Ctrl+S new path");
             Require(File.ReadAllText(source)==original,"Ctrl+S after Save As changed original");
             Console.WriteLine("1/1 TUR73 Save As Unicode shortcut and subsequent save use the new path checks passed.");
+            void SubmitSaveAs(AutomationElement dialog,string path)
+            {
+                var input=(ValuePattern)ById(dialog,"SaveAsDestinationInput").GetCurrentPattern(ValuePattern.Pattern);
+                input.SetValue(path);
+                Require(input.Current.Value==path,"Save As destination field did not retain the exact requested path");
+                Click(ById(dialog,"SaveAsAcceptButton"));
+                WaitClosed(process.Id,"Farklı kaydet (.md)");
+            }
             void RejectSaveAs(string path)
             {
                 Click(ById(window,"SaveAsMarkdownButton"));var d=Dialog(process.Id,"Farklı kaydet (.md)");
-                FileName(d).SetValue(path);Click(DialogButton(d,["1"],["Save","Kaydet"]));
+                SubmitSaveAs(d,path);
                 var w=FindDialog(process.Id,"Farklı kaydetme hatası","Farklı kaydetme tamamlanamadı");
                 Click(DialogButton(w,["1","2"],["OK","Tamam"]));WaitClosed(process.Id,"Farklı kaydetme hatası");
             }

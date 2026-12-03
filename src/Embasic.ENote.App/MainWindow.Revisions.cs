@@ -105,16 +105,9 @@ public partial class MainWindow
         _resolvingRevision = true;
         try
         {
-            string? sourceDirectory = Path.GetDirectoryName(tab.FilePath);
-            var dialog = new SaveFileDialog
-            {
-                Title = "Farklı kaydet (.md)", Filter = "Markdown (.md)|*.md",
-                FileName = Path.GetFileNameWithoutExtension(tab.FilePath) + "-kopya",
-                InitialDirectory = Directory.Exists(sourceDirectory) ? sourceDirectory! : "",
-                DefaultExt = ".md", AddExtension = true, OverwritePrompt = false, CheckPathExists = true
-            };
-            if (dialog.ShowDialog(this) != true) return;
-            string destination = Path.GetFullPath(dialog.FileName);
+            var dialog = new SaveAsPathDialog(tab.FilePath) { Owner = this };
+            if (dialog.ShowDialog() != true) return;
+            string destination = dialog.Destination;
             if (_tabs.Any(open => string.Equals(open.FilePath, destination, StringComparison.OrdinalIgnoreCase)))
                 throw new IOException("Bu hedef açık bir sekmeye ait. Farklı bir dosya adı seçin.");
             if (destination.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Any(segment =>

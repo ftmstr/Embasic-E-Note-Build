@@ -169,9 +169,9 @@
                             <StackPanel DockPanel.Dock="Top">
                                 <Menu Margin="0,0,0,5" Background="{DynamicResource PanelSurface}" Foreground="{DynamicResource PrimaryInk}">
                                     <MenuItem Header="_Dosya" AutomationProperties.AutomationId="MarkdownFileMenu">
-                                        <MenuItem x:Name="SaveMarkdownMenu" Header="Kaydet" InputGestureText="Ctrl+S" Click="SaveMarkdown_Click" IsEnabled="False"/>
-                                        <MenuItem x:Name="SaveAsMarkdownMenu" Header="Farklı kaydet…" InputGestureText="Ctrl+Shift+S" Click="SaveAsMarkdown_Click" IsEnabled="False"/>
-                                        <MenuItem x:Name="SaveAllMarkdownMenu" Header="Tümünü kaydet" Click="SaveAllMarkdown_Click" IsEnabled="False"/>
+                                        <MenuItem x:Name="SaveMarkdownMenu" AutomationProperties.AutomationId="SaveMarkdownMenu" Header="Kaydet" InputGestureText="Ctrl+S" Click="SaveMarkdown_Click" IsEnabled="False"/>
+                                        <MenuItem x:Name="SaveAsMarkdownMenu" AutomationProperties.AutomationId="SaveAsMarkdownMenu" Header="Farklı kaydet…" InputGestureText="Ctrl+Shift+S" Click="SaveAsMarkdown_Click" IsEnabled="False"/>
+                                        <MenuItem x:Name="SaveAllMarkdownMenu" AutomationProperties.AutomationId="SaveAllMarkdownMenu" Header="Tümünü kaydet" Click="SaveAllMarkdown_Click" IsEnabled="False"/>
                                     </MenuItem>
                                     <MenuItem Header="_Düzen">
                                         <MenuItem Header="Bul / Değiştir" InputGestureText="Ctrl+F" Click="ShowFind_Click"/>
