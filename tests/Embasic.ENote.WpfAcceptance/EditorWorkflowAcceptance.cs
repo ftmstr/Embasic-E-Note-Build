@@ -7,6 +7,7 @@ using System.Windows.Automation;
 using System.Windows.Documents;
 using System.Xml.Linq;
 using Embasic.ENote.Core.Printing;
+using Embasic.ENote.Storage;
 using Embasic.ENote.Storage.Documents;
 
 internal static partial class Program
