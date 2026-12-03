@@ -42,11 +42,24 @@ public partial class MainWindow
         MainSections.SelectedItem=MarkdownSectionTab;
         if(SelectedTab is null){MarkdownStatusText.Text="Aramak için bir Markdown notu açın.";return;}
         if(SelectedTab.ViewMode==ViewModels.MarkdownEditorViewMode.Preview)MarkdownModeSelector.SelectedIndex=0;
-        FindBar.Visibility=Visibility.Visible;SearchTermBox.Focus();SearchTermBox.SelectAll();
+        FindBar.Visibility=Visibility.Visible;RefreshFindStatus();SearchTermBox.Focus();SearchTermBox.SelectAll();
     }
     private void HideFind_Click(object sender,RoutedEventArgs e){FindBar.Visibility=Visibility.Collapsed;ActiveEditor?.Focus();}
     private void FindQuery_Changed(object sender,RoutedEventArgs e)
-    {if(FindStatusText is not null)FindStatusText.Text="Metin araması · Enter: sonraki · Shift+Enter: önceki";}
+    {RefreshFindStatus();}
+    private void RefreshFindStatus()
+    {
+        if (FindStatusText is null || FindBar?.Visibility != Visibility.Visible || SearchTermBox is null) return;
+        if (SelectedTab is not { } tab || SearchTermBox.Text.Length == 0)
+        { FindStatusText.Text = "Metin araması · Enter: sonraki · Shift+Enter: önceki"; return; }
+        int count = 0;
+        int start = 0, index;
+        string query = SearchTermBox.Text;
+        var comparison = FindCaseSensitive.IsChecked == true ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+        while ((index = tab.Text.IndexOf(query, start, comparison)) >= 0)
+        { count++; start = index + query.Length; }
+        FindStatusText.Text = count == 0 ? "Eşleşme bulunamadı." : $"{count} eşleşme · Enter: sonraki · Shift+Enter: önceki";
+    }
     private void FindTerm_KeyDown(object sender,KeyEventArgs e)
     {if(e.Key==Key.Enter){FindInNote(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift));e.Handled=true;}}
     private void FindNext_Click(object sender,RoutedEventArgs e)=>FindInNote(false);
@@ -58,7 +71,8 @@ public partial class MainWindow
         int index=MarkdownEditing.Find(editor.Text,SearchTermBox.Text,start,backwards,FindCaseSensitive.IsChecked==true);
         if(index<0){FindStatusText.Text="Eşleşme bulunamadı.";return;}
         editor.Select(index,SearchTermBox.Text.Length);editor.ScrollToLine(editor.GetLineIndexFromCharacterIndex(index));
-        FindStatusText.Text=$"Eşleşme bulundu · {index+1}. karakter";
+        RefreshFindStatus();
+        FindStatusText.Text += $" · {index+1}. karakter";
     }
     private void ReplaceOne_Click(object sender,RoutedEventArgs e)
     {

@@ -79,6 +79,18 @@ public sealed class PlainMarkdownEditorTab : INotifyPropertyChanged
         Changed(nameof(FilePath)); Changed(nameof(DisplayTitle));
     }
 
+    public void AdoptSavedCopy(string destination, PlainMarkdownSnapshot note, DocumentPageSnapshot page)
+    {
+        if (IsInTrash || note.Text != Text || note.HasUtf8Bom != HasUtf8Bom || !page.Settings.Equals(Layout))
+            throw new IOException("Yeni kopya açık taslakla eşleşmiyor. Özgün sekme korundu.");
+        _savedText = _text;
+        _savedLayout = _layout;
+        Digest = note.Sha256;
+        LayoutDigest = page.Sha256;
+        RelocatePath(destination);
+        Changed(nameof(IsDirty)); Changed(nameof(IsLayoutDirty)); Changed(nameof(DisplayTitle));
+    }
+
     public void SetTrashState(string? id)
     {
         TrashId = id;

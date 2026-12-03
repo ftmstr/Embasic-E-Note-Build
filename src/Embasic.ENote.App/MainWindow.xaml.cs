@@ -367,6 +367,10 @@ public partial class MainWindow : Window
             e.Handled = true;
             return;
         }
+        if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.S)
+        { SaveAsMarkdown_Click(sender, e); e.Handled = true; return; }
+        if (e.Key == Key.Escape && MainSections.SelectedItem == MarkdownSectionTab && FindBar.Visibility == Visibility.Visible)
+        { HideFind_Click(sender, e); e.Handled = true; return; }
         if (Keyboard.Modifiers != ModifierKeys.Control) return;
         switch (e.Key)
         {
@@ -387,6 +391,7 @@ public partial class MainWindow : Window
         if (!ReferenceEquals(e.OriginalSource, MarkdownTabs)) return;
         UpdateDocumentActions();
         ShowRevisionState(PlainMarkdownRevisionState.Current);
+        RefreshFindStatus();
         if (SelectedTab is not { } tab) return;
         _previewDebounce.Stop();
         tab.RefreshPreview();
@@ -504,6 +509,7 @@ public partial class MainWindow : Window
         if (e.PropertyName == nameof(PlainMarkdownEditorTab.Text) &&
             ReferenceEquals(sender, SelectedTab))
         {
+            RefreshFindStatus();
             _previewDebounce.Stop();
             _previewDebounce.Start();
         }

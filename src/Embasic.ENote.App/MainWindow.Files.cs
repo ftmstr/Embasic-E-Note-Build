@@ -35,6 +35,8 @@ public partial class MainWindow
         RevealWorkspaceNoteButton.IsEnabled = available && !_revealingWorkspaceNote;
         RevealExplorerNoteButton.IsEnabled = available && !_revealingExplorerNote;
         CopyMarkdownPathButton.IsEnabled = available;
+        SaveMarkdownButton.IsEnabled = SaveMarkdownMenu.IsEnabled = available;
+        SaveAsMarkdownButton.IsEnabled = SaveAsMarkdownMenu.IsEnabled = available;
         UpdateActiveRenameAction();
         UpdateSaveAllMarkdownAction();
         CloseOtherMarkdownButton.IsEnabled = SelectedTab is not null && _tabs.Count > 1;
@@ -44,7 +46,7 @@ public partial class MainWindow
     }
 
     private void UpdateSaveAllMarkdownAction() =>
-        SaveAllMarkdownButton.IsEnabled = _tabs.Any(CanSaveInBatch);
+        SaveAllMarkdownButton.IsEnabled = SaveAllMarkdownMenu.IsEnabled = _tabs.Any(CanSaveInBatch);
 
     private async void CreateWorkspaceMarkdown_Click(object sender, RoutedEventArgs e)
     {

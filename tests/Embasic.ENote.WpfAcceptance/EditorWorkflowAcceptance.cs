@@ -26,7 +26,15 @@ internal static partial class Program
             var notes=ById(window,"MarkdownNotesTab");Require(((SelectionItemPattern)notes.GetCurrentPattern(SelectionItemPattern.Pattern)).Current.IsSelected,"Opening did not foreground the editor");
             var editor=ById(window,"MarkdownSourceText");var value=(ValuePattern)editor.GetCurrentPattern(ValuePattern.Pattern);value.SetValue(edited);
             Console.WriteLine("1/1 editor foreground and current unsaved buffer checks passed.");
-            Click(ById(window,"ShowFindButton"));((ValuePattern)ById(window,"SearchTermBox").GetCurrentPattern(ValuePattern.Pattern)).SetValue("not");((ValuePattern)ById(window,"ReplaceTermBox").GetCurrentPattern(ValuePattern.Pattern)).SetValue("belge");
+            Click(ById(window,"ShowFindButton"));((ValuePattern)ById(window,"SearchTermBox").GetCurrentPattern(ValuePattern.Pattern)).SetValue("not");
+            Wait(()=>ById(window,"FindStatusText").Current.Name.Contains("3 eşleşme")?"count":null,"live match count");
+            Click(ById(window,"FindNextButton"));
+            EditorKeybd(0x1b,0,0,UIntPtr.Zero);EditorKeybd(0x1b,0,2,UIntPtr.Zero);
+            Wait(()=>Find(window,AutomationElement.AutomationIdProperty,"SearchTermBox",ControlType.Edit) is null?"hidden":null,"Escape hides find");
+            editor.SetFocus();EditorControlKey(0x46);
+            Wait(()=>Find(window,AutomationElement.AutomationIdProperty,"SearchTermBox",ControlType.Edit),"Ctrl+F opens find");
+            Console.WriteLine("1/1 TUR73 magnifier, match count, Escape and Ctrl+F checks passed.");
+            ((ValuePattern)ById(window,"SearchTermBox").GetCurrentPattern(ValuePattern.Pattern)).SetValue("not");((ValuePattern)ById(window,"ReplaceTermBox").GetCurrentPattern(ValuePattern.Pattern)).SetValue("belge");
             Click(ById(window,"ReplaceAllButton"));Wait(()=>value.Current.Value=="# Günlük belge\n\nÇığ belge belge 😀"?"changed":null,"literal replace all");
             // Ignore-case includes the heading's 'Not', preserving the original Unicode.
             EditorControlKey(0x5a);Wait(()=>value.Current.Value==edited?"undone":null,"single undo of replace all");
@@ -43,6 +51,30 @@ internal static partial class Program
             Console.WriteLine("1/1 new export existing-target protection checks passed.");
             RunSta(()=>{string rtf=Path.Combine(folder.FullName,"native.rtf");new MarkdownCopyExportStore().WriteNew(source,"# Çığ 😀\n\n| Ad | Değer |\n| --- | --- |\n| Türkçe | 42 |",rtf,PageLayoutSettings.Default);var doc=new FlowDocument();using var stream=File.OpenRead(rtf);var range=new TextRange(doc.ContentStart,doc.ContentEnd);range.Load(stream,DataFormats.Rtf);Require(range.Text.Contains("Çığ 😀")&&range.Text.Contains("Türkçe"),"Native WPF RTF reader lost Unicode/table text");});
             Console.WriteLine("1/1 exported RTF opens in native WPF rich-text reader checks passed.");
+
+            string copy=Path.Combine(folder.FullName,"Çığ ve Ölçü.md");
+            Click(ById(window,"SaveAsMarkdownButton"));
+            var saveAs=Dialog(process.Id,"Farklı kaydet (.md)");
+            Click(DialogButton(saveAs,["2"],["Cancel","İptal"]));WaitClosed(process.Id,"Farklı kaydet (.md)");
+            Require(!File.Exists(copy)&&File.ReadAllText(source)==original&&value.Current.Value==edited,"Save As cancellation changed source/draft");
+            Console.WriteLine("1/1 TUR73 Save As cancellation preserves source and draft checks passed.");
+            string occupied=Path.Combine(folder.FullName,"occupied.md");File.WriteAllText(occupied,"existing");
+            Click(ById(window,"SaveAsMarkdownButton"));saveAs=Dialog(process.Id,"Farklı kaydet (.md)");
+            FileName(saveAs).SetValue(occupied);Click(DialogButton(saveAs,["1"],["Save","Kaydet"]));
+            var saveWarning=FindDialog(process.Id,"Embasic E-Note","Farklı kaydetme tamamlanamadı");
+            Click(DialogButton(saveWarning,["1","2"],["OK","Tamam"]));WaitClosed(process.Id,"Embasic E-Note");
+            Require(File.ReadAllText(occupied)=="existing"&&File.ReadAllText(source)==original&&value.Current.Value==edited,"Save As collision changed source/draft/target");
+            Console.WriteLine("1/1 TUR73 Save As collision refuses replacement checks passed.");
+            editor.SetFocus();EditorKeybd(0x11,0,0,UIntPtr.Zero);EditorKeybd(0x10,0,0,UIntPtr.Zero);
+            EditorKeybd(0x53,0,0,UIntPtr.Zero);EditorKeybd(0x53,0,2,UIntPtr.Zero);EditorKeybd(0x10,0,2,UIntPtr.Zero);EditorKeybd(0x11,0,2,UIntPtr.Zero);
+            saveAs=Dialog(process.Id,"Farklı kaydet (.md)");FileName(saveAs).SetValue(copy);Click(DialogButton(saveAs,["1"],["Save","Kaydet"]));
+            Wait(()=>Find(window,AutomationElement.NameProperty,"Çığ ve Ölçü.md",ControlType.TabItem),"new saved tab title");
+            Require(File.ReadAllText(copy)==edited&&File.ReadAllText(source)==original&&File.ReadAllBytes(source+".enote-layout.json").SequenceEqual(oldLayout)
+                &&File.Exists(copy+".enote-layout.json")&&value.Current.Value==edited,"Save As lost content, layout or original");
+            value.SetValue(edited+"!");editor.SetFocus();EditorControlKey(0x53);
+            Wait(()=>File.ReadAllText(copy)==edited+"!"?"saved":null,"Ctrl+S new path");
+            Require(File.ReadAllText(source)==original,"Ctrl+S after Save As changed original");
+            Console.WriteLine("1/1 TUR73 Save As Unicode shortcut and subsequent save use the new path checks passed.");
             void BeginExport(){Click(ById(window,"ExportDocumentCopyButton"));var c=Dialog(process.Id,"Belge Kopyası");Click(DialogButton(c,["1"],["OK","Tamam"]));WaitClosed(process.Id,"Belge Kopyası");}
         }
         finally{if(!process.HasExited){process.Kill(entireProcessTree:true);process.WaitForExit(10000);}Directory.Delete(folder.FullName,true);}
