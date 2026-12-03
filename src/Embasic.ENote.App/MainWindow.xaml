@@ -180,6 +180,10 @@
                                     <Button x:Name="CopyMarkdownPathButton" Content="Not yolunu kopyala"
                                             Click="CopyMarkdownPath_Click" IsEnabled="False" Padding="8,5" Margin="0,0,6,0"
                                             AutomationProperties.AutomationId="CopyMarkdownPathButton"/>
+                                    <Button x:Name="RenameActiveMarkdownButton" Content="Notu yeniden adlandır…"
+                                            Click="RenameActiveMarkdown_Click" IsEnabled="False" Padding="8,5" Margin="0,0,6,0"
+                                            ToolTip="Çalışma alanındaki etkin .md notunu yeniden adlandır"
+                                            AutomationProperties.AutomationId="RenameActiveMarkdownButton"/>
                                     <Button Content="RTF Düzenle (Ctrl+Alt+R)" Click="OpenRtf_Click" Padding="8,5" Margin="0,0,6,0"/>
                                     <Button Content="DOCX / ODT (Ctrl+Alt+D)" Click="OpenOfflineWord_Click" Padding="8,5" Margin="0,0,6,0"/>
                                     <Button Content="Kaydet (Ctrl+S)" Click="SaveMarkdown_Click" Padding="8,5" Margin="0,0,6,0"/>

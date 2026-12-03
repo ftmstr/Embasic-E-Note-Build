@@ -26,6 +26,7 @@ public partial class MainWindow
         UndoTrashButton.IsEnabled = root is not null;
         CreateWorkspaceMarkdownButton.IsEnabled = root is not null &&
             WorkspaceTree?.SelectedItem is WorkspaceTreeNode { IsFolder: true };
+        UpdateActiveRenameAction();
     }
 
     private void UpdateDocumentActions()
@@ -34,6 +35,7 @@ public partial class MainWindow
         RevealWorkspaceNoteButton.IsEnabled = available && !_revealingWorkspaceNote;
         RevealExplorerNoteButton.IsEnabled = available && !_revealingExplorerNote;
         CopyMarkdownPathButton.IsEnabled = available;
+        UpdateActiveRenameAction();
         UpdateSaveAllMarkdownAction();
         CloseOtherMarkdownButton.IsEnabled = SelectedTab is not null && _tabs.Count > 1;
         ReopenLastMarkdownButton.IsEnabled = _lastClosedMarkdownPath is not null;
@@ -128,18 +130,43 @@ public partial class MainWindow
             MessageBox.Show(this, failure.Message, "Markdown kopyalanamadı", MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 
+    private bool CanRenameActiveMarkdown() =>
+        !_fileOperationBusy && _viewModel?.CurrentWorkspace is { } root &&
+        MarkdownTabs?.SelectedItem is PlainMarkdownEditorTab { IsInTrash: false } tab &&
+        Path.GetExtension(tab.FilePath).Equals(".md", StringComparison.OrdinalIgnoreCase) &&
+        WorkspaceFileOperations.ContainsPath(root.FullPath, tab.FilePath) &&
+        !WorkspaceFileOperations.ContainsPath(Path.Combine(root.FullPath, WorkspaceFileOperations.TrashName), tab.FilePath);
+
+    private void UpdateActiveRenameAction()
+    {
+        if (RenameActiveMarkdownButton is not null)
+            RenameActiveMarkdownButton.IsEnabled = CanRenameActiveMarkdown();
+    }
+
+    private async void RenameActiveMarkdown_Click(object sender, RoutedEventArgs e)
+    {
+        if (!CanRenameActiveMarkdown() || SelectedTab is not { } tab) return;
+        await RenamePathAsync(tab.FilePath, Path.GetFileName(tab.FilePath), isFolder: false);
+    }
+
     private async void RenameEntry_Click(object sender, RoutedEventArgs e)
     {
         if (_viewModel.SelectedNode is not { } selected) return;
-        var dialog = new FolderNameDialog("Yeniden adlandır", selected.IsFolder ? "Yeni klasör adı" : "Yeni not adı (.md)",
-            selected.Name, "Değiştir") { Owner = this };
+        await RenamePathAsync(selected.FullPath, selected.Name, selected.IsFolder);
+    }
+
+    private async Task RenamePathAsync(string source, string currentName, bool isFolder)
+    {
+        if (_fileOperationBusy) return;
+        var dialog = new FolderNameDialog("Yeniden adlandır", isFolder ? "Yeni klasör adı" : "Yeni not adı (.md)",
+            currentName, "Değiştir") { Owner = this };
         if (dialog.ShowDialog() != true) return;
         string name = dialog.FolderName;
         await RunFileChangeAsync((root, tabs) =>
         {
-            ValidateOpenSnapshots(tabs, selected.FullPath);
-            ValidateNewTabPaths(tabs, selected.FullPath, Path.Combine(Path.GetDirectoryName(selected.FullPath)!, name));
-            return _fileOperations.Rename(root, selected.FullPath, name);
+            ValidateOpenSnapshots(tabs, source);
+            ValidateNewTabPaths(tabs, source, Path.Combine(Path.GetDirectoryName(source)!, name));
+            return _fileOperations.Rename(root, source, name);
         });
     }
 
