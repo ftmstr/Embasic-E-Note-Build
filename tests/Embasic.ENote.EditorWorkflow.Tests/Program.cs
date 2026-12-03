@@ -22,6 +22,21 @@ Check("backwards search and Unicode selection indexes",()=>{Yes(MarkdownEditing.
 Check("case sensitive replacement distinguishes original case",()=>{Yes(MarkdownEditing.ReplaceAll("Not not NOT","not","yeni",true)==("Not yeni NOT",1));Yes(MarkdownEditing.ReplaceAll("Not not NOT","not","yeni",false)==("yeni yeni yeni",3));});
 Check("replacement does not recursively replace inserted text",()=>Yes(MarkdownEditing.ReplaceAll("aa aa","aa","aaaa",true)==("aaaa aaaa",2)));
 Check("empty query is harmless",()=>Yes(MarkdownEditing.ReplaceAll("abc","","x",false)==("abc",0)));
+Check("Turkish dotted and dotless I are distinct literal pairs", () =>
+{
+    const string input = "😀 I ı İ i IŞIK ışık İĞDE iğde";
+    Yes(MarkdownEditing.FindMatches(input, "ı", false).SequenceEqual(new[] { 3, 5, 11, 13, 16, 18 }));
+    Yes(MarkdownEditing.FindMatches("I ı İ i", "i", false).SequenceEqual(new[] { 4, 6 }));
+    Yes(MarkdownEditing.FindMatches("I ı İ i", "I", true).SequenceEqual(new[] { 0 }));
+    Yes(MarkdownEditing.ReplaceAll("IŞIK ışık İĞDE iğde", "ışık", "x", false) == ("x x İĞDE iğde", 2));
+    Yes(MarkdownEditing.Matches("İĞDE", "iğde", false) && !MarkdownEditing.Matches("IĞDE", "iğde", false));
+});
+Check("literal match ranges and navigation use identical non-overlapping offsets", () =>
+{
+    Yes(MarkdownEditing.FindMatches("aaaa", "aa", false).SequenceEqual(new[] { 0, 2 }));
+    Yes(MarkdownEditing.Find("aaaa", "aa", 2, true, false) == 0);
+    Yes(MarkdownEditing.Find("aaaa", "aa", 4, false, false) == 0);
+});
 foreach(string ext in new[]{"md","txt","html","rtf","docx","odt"})
 {
     Check(ext+" export retains current buffer and preserves source/sidecar",()=>
@@ -74,6 +89,24 @@ Check("draft copy restores missing source buffer and metadata without recreating
     Reject<IOException>(() => PlainMarkdownRevision.WriteDraftCopy(missing, orphan, "replacement", page, false));
     Yes(!File.Exists(orphan) && File.ReadAllText(orphan + ".enote-layout.json") == "existing");
     Yes(!Directory.EnumerateDirectories(directory.FullName, ".enote-draft-*").Any());
+});
+Check("draft copy refuses real Windows destination creation denial", () =>
+{
+    if (!OperatingSystem.IsWindows()) return;
+    var denied = Directory.CreateDirectory(Path.Combine(directory.FullName, "draft-denied"));
+    using var identity = WindowsIdentity.GetCurrent();
+    var originalAcl = denied.GetAccessControl(AccessControlSections.Access);
+    var restricted = denied.GetAccessControl(AccessControlSections.Access);
+    restricted.AddAccessRule(new FileSystemAccessRule(identity.User!, FileSystemRights.CreateFiles | FileSystemRights.CreateDirectories, AccessControlType.Deny));
+    denied.SetAccessControl(restricted);
+    try
+    {
+        Reject<UnauthorizedAccessException>(() => PlainMarkdownRevision.WriteDraftCopy(source,
+            Path.Combine(denied.FullName, "denied.md"), text, page, true));
+        Yes(!Directory.EnumerateFileSystemEntries(denied.FullName).Any());
+        Yes(File.ReadAllBytes(source).SequenceEqual(original));
+    }
+    finally { denied.SetAccessControl(originalAcl); }
 });
 var searchRoot = Directory.CreateDirectory(Path.Combine(directory.FullName, "search")).FullName;
 var workspace = new WorkspaceStorage().OpenExisting(searchRoot);

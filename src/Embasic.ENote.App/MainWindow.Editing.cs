@@ -3,6 +3,8 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Threading;
 using System.Windows.Input;
 using System.Windows.Media;
 using Embasic.ENote.Core.Markdown;
@@ -44,20 +46,69 @@ public partial class MainWindow
         if(SelectedTab.ViewMode==ViewModels.MarkdownEditorViewMode.Preview)MarkdownModeSelector.SelectedIndex=0;
         FindBar.Visibility=Visibility.Visible;RefreshFindStatus();SearchTermBox.Focus();SearchTermBox.SelectAll();
     }
-    private void HideFind_Click(object sender,RoutedEventArgs e){FindBar.Visibility=Visibility.Collapsed;ActiveEditor?.Focus();}
+    private FindMatchAdorner? _findAdorner;
+    private AdornerLayer? _findLayer;
+    private bool _findRefreshQueued;
+
+    private void HideFind_Click(object sender,RoutedEventArgs e)
+    {
+        FindBar.Visibility=Visibility.Collapsed;
+        RemoveFindHighlights();
+        ActiveEditor?.Focus();
+    }
+
+    private void RemoveFindHighlights()
+    {
+        if (_findAdorner is not null) _findLayer?.Remove(_findAdorner);
+        _findAdorner = null;
+        _findLayer = null;
+    }
+
+    private void QueueFindHighlights()
+    {
+        if (_findRefreshQueued) return;
+        _findRefreshQueued = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            _findRefreshQueued = false;
+            if (FindBar?.Visibility != Visibility.Visible || ActiveEditor is not { IsVisible: true } editor ||
+                SearchTermBox.Text.Length == 0)
+            { RemoveFindHighlights(); return; }
+            if (_findAdorner?.AdornedElement != editor)
+            {
+                RemoveFindHighlights();
+                _findLayer = AdornerLayer.GetAdornerLayer(editor);
+                if (_findLayer is null) return;
+                _findAdorner = new FindMatchAdorner(editor);
+                _findLayer.Add(_findAdorner);
+            }
+            _findAdorner?.SetMatches(MarkdownEditing.FindMatches(editor.Text, SearchTermBox.Text,
+                FindCaseSensitive.IsChecked == true), SearchTermBox.Text.Length);
+        }));
+    }
+
+    private void MarkdownEditor_Loaded(object sender, RoutedEventArgs e) => QueueFindHighlights();
+    private void MarkdownEditor_Unloaded(object sender, RoutedEventArgs e)
+    {
+        if (ReferenceEquals(_findAdorner?.AdornedElement, sender)) RemoveFindHighlights();
+    }
+    private void MarkdownEditor_ScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (ReferenceEquals(_findAdorner?.AdornedElement, sender)) _findAdorner?.InvalidateVisual();
+    }
+    private void MarkdownEditor_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (ReferenceEquals(_findAdorner?.AdornedElement, sender)) _findAdorner?.InvalidateVisual();
+    }
     private void FindQuery_Changed(object sender,RoutedEventArgs e)
     {RefreshFindStatus();}
     private void RefreshFindStatus()
     {
         if (FindStatusText is null || FindBar?.Visibility != Visibility.Visible || SearchTermBox is null) return;
         if (SelectedTab is not { } tab || SearchTermBox.Text.Length == 0)
-        { FindStatusText.Text = "Metin araması · Enter: sonraki · Shift+Enter: önceki"; return; }
-        int count = 0;
-        int start = 0, index;
-        string query = SearchTermBox.Text;
-        var comparison = FindCaseSensitive.IsChecked == true ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
-        while ((index = tab.Text.IndexOf(query, start, comparison)) >= 0)
-        { count++; start = index + query.Length; }
+        { RemoveFindHighlights(); FindStatusText.Text = "Metin araması · Enter: sonraki · Shift+Enter: önceki"; return; }
+        int count = MarkdownEditing.FindMatches(tab.Text, SearchTermBox.Text, FindCaseSensitive.IsChecked == true).Count;
+        QueueFindHighlights();
         FindStatusText.Text = count == 0 ? "Eşleşme bulunamadı." : $"{count} eşleşme · Enter: sonraki · Shift+Enter: önceki";
     }
     private void FindTerm_KeyDown(object sender,KeyEventArgs e)
@@ -77,8 +128,7 @@ public partial class MainWindow
     private void ReplaceOne_Click(object sender,RoutedEventArgs e)
     {
         if(SelectedTab is not { IsInTrash:false } || ActiveEditor is not { } editor || SearchTermBox.Text.Length==0)return;
-        var comparison=FindCaseSensitive.IsChecked==true?StringComparison.Ordinal:StringComparison.OrdinalIgnoreCase;
-        if(!string.Equals(editor.SelectedText,SearchTermBox.Text,comparison)){FindInNote(false);return;}
+        if(!MarkdownEditing.Matches(editor.SelectedText,SearchTermBox.Text,FindCaseSensitive.IsChecked==true)){FindInNote(false);return;}
         editor.BeginChange();try{editor.SelectedText=ReplaceTermBox.Text;}finally{editor.EndChange();}
         FindInNote(false);
     }

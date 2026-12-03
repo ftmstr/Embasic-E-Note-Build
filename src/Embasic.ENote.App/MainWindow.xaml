@@ -309,6 +309,8 @@
                                                          FontFamily="Consolas" FontSize="14" BorderThickness="0"
                                                          Background="White" Foreground="#1E293B"
                                                          SpellCheck.IsEnabled="False" IsUndoEnabled="True" UndoLimit="200"
+                                                         Loaded="MarkdownEditor_Loaded" Unloaded="MarkdownEditor_Unloaded"
+                                                         ScrollViewer.ScrollChanged="MarkdownEditor_ScrollChanged" SizeChanged="MarkdownEditor_SizeChanged"
                                                          IsReadOnly="{Binding IsInTrash}"
                                                          AutomationProperties.Name="Düzenlenebilir Markdown kaynak metni"
                                                          AutomationProperties.AutomationId="MarkdownSourceText"/>

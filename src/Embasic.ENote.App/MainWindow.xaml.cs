@@ -498,6 +498,7 @@ public partial class MainWindow : Window
         if (SelectedTab is not { } tab) return;
         tab.ViewMode = (MarkdownEditorViewMode)Math.Clamp(MarkdownModeSelector.SelectedIndex, 0, 2);
         if (tab.ViewMode != MarkdownEditorViewMode.Write) tab.RefreshPreview();
+        QueueFindHighlights();
     }
 
     private void MarkdownTab_PropertyChanged(object? sender, PropertyChangedEventArgs e)

@@ -133,7 +133,7 @@ public partial class MainWindow
         catch (Exception error) when (IsRevisionError(error))
         {
             ShowRevisionError(error);
-            MessageBox.Show(this, "Farklı kaydetme tamamlanamadı: " + error.Message, "Embasic E-Note", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, "Farklı kaydetme tamamlanamadı: " + error.Message, "Farklı kaydetme hatası", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         finally { _resolvingRevision = false; }
     }

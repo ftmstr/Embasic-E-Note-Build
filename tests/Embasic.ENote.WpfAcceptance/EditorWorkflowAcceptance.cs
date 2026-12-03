@@ -15,7 +15,7 @@ internal static partial class Program
     {
         var folder=Directory.CreateTempSubdirectory("enote-daily-editor-");string source=Path.Combine(folder.FullName,"note.md"),target=Path.Combine(folder.FullName,"note-kopya.docx");
         const string original="Kaydedilmiş kaynak";const string edited="# Günlük Not\n\nÇığ not not 😀";
-        File.WriteAllText(source,original);File.WriteAllText(source+".enote-layout.json","{\"Version\":1,\"PaperId\":\"A4\",\"WidthMm\":210,\"HeightMm\":297,\"Landscape\":false,\"ZoomPercent\":100}");
+        File.WriteAllText(source,original,new System.Text.UTF8Encoding(true));File.WriteAllText(source+".enote-layout.json","{\"Version\":1,\"PaperId\":\"A4\",\"WidthMm\":210,\"HeightMm\":297,\"Landscape\":false,\"ZoomPercent\":100}");
         byte[] oldLayout=File.ReadAllBytes(source+".enote-layout.json");
         using var process=Process.Start(new ProcessStartInfo(Path.GetFullPath(application)){WorkingDirectory=folder.FullName})??throw new Exception("App did not start");
         try
@@ -52,6 +52,22 @@ internal static partial class Program
             RunSta(()=>{string rtf=Path.Combine(folder.FullName,"native.rtf");new MarkdownCopyExportStore().WriteNew(source,"# Çığ 😀\n\n| Ad | Değer |\n| --- | --- |\n| Türkçe | 42 |",rtf,PageLayoutSettings.Default);var doc=new FlowDocument();using var stream=File.OpenRead(rtf);var range=new TextRange(doc.ContentStart,doc.ContentEnd);range.Load(stream,DataFormats.Rtf);Require(range.Text.Contains("Çığ 😀")&&range.Text.Contains("Türkçe"),"Native WPF RTF reader lost Unicode/table text");});
             Console.WriteLine("1/1 exported RTF opens in native WPF rich-text reader checks passed.");
 
+            // Turkish literal search and live tab switching, without saving either draft.
+            value.SetValue("I ı İ i");
+            var term=(ValuePattern)ById(window,"SearchTermBox").GetCurrentPattern(ValuePattern.Pattern);
+            term.SetValue("i");
+            Wait(()=>ById(window,"FindStatusText").Current.Name.Contains("2 eşleşme")?"count":null,"Turkish dotted I");
+            term.SetValue("ı");
+            Wait(()=>ById(window,"FindStatusText").Current.Name.Contains("2 eşleşme")?"count":null,"Turkish dotless I");
+            string peer=Path.Combine(folder.FullName,"Peer.md");File.WriteAllText(peer,"İ i i");
+            OpenSource(window,process.Id,peer);
+            Wait(()=>ById(window,"FindStatusText").Current.Name=="Eşleşme bulunamadı."?"none":null,"peer search count");
+            Select(ByName(window,"note.md *",ControlType.TabItem));
+            Wait(()=>ById(window,"FindStatusText").Current.Name.Contains("2 eşleşme")?"count":null,"return search count");
+            editor=ById(window,"MarkdownSourceText");value=(ValuePattern)editor.GetCurrentPattern(ValuePattern.Pattern);
+            value.SetValue(edited);
+            Console.WriteLine("1/1 TUR73 Turkish matching and live tab search isolation checks passed.");
+
             string copy=Path.Combine(folder.FullName,"Çığ ve Ölçü.md");
             Click(ById(window,"SaveAsMarkdownButton"));
             var saveAs=Dialog(process.Id,"Farklı kaydet (.md)");
@@ -61,22 +77,49 @@ internal static partial class Program
             string occupied=Path.Combine(folder.FullName,"occupied.md");File.WriteAllText(occupied,"existing");
             Click(ById(window,"SaveAsMarkdownButton"));saveAs=Dialog(process.Id,"Farklı kaydet (.md)");
             FileName(saveAs).SetValue(occupied);Click(DialogButton(saveAs,["1"],["Save","Kaydet"]));
-            var saveWarning=FindDialog(process.Id,"Embasic E-Note","Farklı kaydetme tamamlanamadı");
-            Click(DialogButton(saveWarning,["1","2"],["OK","Tamam"]));WaitClosed(process.Id,"Embasic E-Note");
+            var saveWarning=FindDialog(process.Id,"Farklı kaydetme hatası","Farklı kaydetme tamamlanamadı");
+            Click(DialogButton(saveWarning,["1","2"],["OK","Tamam"]));WaitClosed(process.Id,"Farklı kaydetme hatası");
             Require(File.ReadAllText(occupied)=="existing"&&File.ReadAllText(source)==original&&value.Current.Value==edited,"Save As collision changed source/draft/target");
             Console.WriteLine("1/1 TUR73 Save As collision refuses replacement checks passed.");
+            string orphan=Path.Combine(folder.FullName,"orphan.md");
+            File.WriteAllText(orphan+".enote-layout.json","existing layout");
+            RejectSaveAs(orphan);
+            Require(!File.Exists(orphan)&&File.ReadAllText(orphan+".enote-layout.json")=="existing layout","Save As replaced orphan sidecar");
+            RejectSaveAs(peer);
+            Require(File.ReadAllText(peer)=="İ i i"&&value.Current.Value==edited,"Save As changed open peer or source draft");
+            Console.WriteLine("1/1 TUR73 Save As refuses orphan sidecar and open target checks passed.");
+
+            Select(ByName(window,"Sayfa Düzeni (önizleme)",ControlType.TabItem));
+            var combo=ByName(window,"Sayfa yönünü seç",ControlType.ComboBox);
+            var dropdown=(ExpandCollapsePattern)combo.GetCurrentPattern(ExpandCollapsePattern.Pattern);
+            dropdown.Expand();Select(ByName(combo,"Yatay",ControlType.ListItem));
+            if(dropdown.Current.ExpandCollapseState==ExpandCollapseState.Expanded)dropdown.Collapse();
+            Wait(()=>((SelectionPattern)combo.GetCurrentPattern(SelectionPattern.Pattern)).Current.GetSelection().Single().Current.Name=="Yatay"?"changed":null,"unsaved landscape");
+            Select(ById(window,"MarkdownNotesTab"));
+            editor=ById(window,"MarkdownSourceText");value=(ValuePattern)editor.GetCurrentPattern(ValuePattern.Pattern);
             editor.SetFocus();EditorKeybd(0x11,0,0,UIntPtr.Zero);EditorKeybd(0x10,0,0,UIntPtr.Zero);
             EditorKeybd(0x53,0,0,UIntPtr.Zero);EditorKeybd(0x53,0,2,UIntPtr.Zero);EditorKeybd(0x10,0,2,UIntPtr.Zero);EditorKeybd(0x11,0,2,UIntPtr.Zero);
             saveAs=Dialog(process.Id,"Farklı kaydet (.md)");FileName(saveAs).SetValue(copy);Click(DialogButton(saveAs,["1"],["Save","Kaydet"]));
             Wait(()=>Find(window,AutomationElement.NameProperty,"Çığ ve Ölçü.md",ControlType.TabItem),"new saved tab title");
             Require(File.ReadAllText(copy)==edited&&File.ReadAllText(source)==original&&File.ReadAllBytes(source+".enote-layout.json").SequenceEqual(oldLayout)
-                &&File.Exists(copy+".enote-layout.json")&&value.Current.Value==edited,"Save As lost content, layout or original");
+                &&new DocumentPageSettingsStore().Read(copy).Settings.Landscape
+                &&File.ReadAllBytes(copy).Take(3).SequenceEqual(new byte[]{0xEF,0xBB,0xBF})
+                &&File.ReadAllBytes(source).Take(3).SequenceEqual(new byte[]{0xEF,0xBB,0xBF})
+                &&value.Current.Value==edited,"Save As lost content, BOM, unsaved layout or original");
             value.SetValue(edited+"!");editor.SetFocus();EditorControlKey(0x53);
             Wait(()=>File.ReadAllText(copy)==edited+"!"?"saved":null,"Ctrl+S new path");
             Require(File.ReadAllText(source)==original,"Ctrl+S after Save As changed original");
             Console.WriteLine("1/1 TUR73 Save As Unicode shortcut and subsequent save use the new path checks passed.");
+            void RejectSaveAs(string path)
+            {
+                Click(ById(window,"SaveAsMarkdownButton"));var d=Dialog(process.Id,"Farklı kaydet (.md)");
+                FileName(d).SetValue(path);Click(DialogButton(d,["1"],["Save","Kaydet"]));
+                var w=FindDialog(process.Id,"Farklı kaydetme hatası","Farklı kaydetme tamamlanamadı");
+                Click(DialogButton(w,["1","2"],["OK","Tamam"]));WaitClosed(process.Id,"Farklı kaydetme hatası");
+            }
             void BeginExport(){Click(ById(window,"ExportDocumentCopyButton"));var c=Dialog(process.Id,"Belge Kopyası");Click(DialogButton(c,["1"],["OK","Tamam"]));WaitClosed(process.Id,"Belge Kopyası");}
         }
+        catch{if(!process.HasExited)DumpWindows(process.Id);throw;}
         finally{if(!process.HasExited){process.Kill(entireProcessTree:true);process.WaitForExit(10000);}Directory.Delete(folder.FullName,true);}
     }
     private static void EditorControlKey(byte key)
