@@ -78,7 +78,10 @@ internal static partial class Program
             Wait(()=>Find(window,AutomationElement.AutomationIdProperty,"WorkspaceSearchQuery",ControlType.Edit) is { } q && q.Current.HasKeyboardFocus?"workspace":null,"Ctrl+Shift+F workspace search");
             EditorControlKey(0x46);
             Wait(()=>ById(window,"SearchTermBox").Current.HasKeyboardFocus?"focused":null,"Ctrl+F returns to document search");
-            Require(ById(window,"ShowFindButton").Current.Name.Contains("Ctrl+F"),"Find button lacks accessible shortcut name");
+            Require(ById(window,"ShowFindButton").Current.Name.Contains("Ctrl+F")&&
+                ById(window,"SearchTermBox").Current.Name=="Belge içinde aranacak metin"&&
+                ById(window,"ReplaceTermBox").Current.Name=="Yerine yazılacak metin"&&
+                ById(window,"HideFindButton").Current.Name.Contains("Esc"),"Find controls lack accessible names");
             Click(ById(window,"ThemeToggleButton"));
             Wait(()=>ById(window,"ShowFindButton").Current.IsEnabled?"enabled":null,"find in alternate theme");
             Click(ById(window,"ThemeToggleButton"));
@@ -155,6 +158,41 @@ internal static partial class Program
             Wait(()=>File.ReadAllText(copy)==edited+"!"?"saved":null,"Ctrl+S new path");
             Require(File.ReadAllText(source)==original,"Ctrl+S after Save As changed original");
             Console.WriteLine("1/1 TUR73 Save As Unicode shortcut and subsequent save use the new path checks passed.");
+
+            value.SetValue(edited+"! Menü");
+            InvokeFileMenu("SaveMarkdownMenu");
+            Wait(()=>File.ReadAllText(copy)==edited+"! Menü"?"saved":null,"File menu Save");
+            value.SetValue(edited+"! Toplu");
+            InvokeFileMenu("SaveAllMarkdownMenu");
+            Wait(()=>File.ReadAllText(copy)==edited+"! Toplu"?"saved":null,"File menu Save All");
+            Require(File.ReadAllText(source)==original&&File.ReadAllText(peer)=="İ i i","Menu save changed another clean source");
+            Console.WriteLine("1/1 TUR73 File menu Save and Save All checks passed.");
+
+            // Real hosted desktop pixel probe: two isolated matches at top, three at bottom.
+            // No screenshot or document content is persisted; all data is synthetic.
+            string highlightText="VURGU\n\nVURGU\n"+string.Join("\n",Enumerable.Repeat("sıradan satır",160))+"\nVURGU\n\nVURGU\n\nVURGU";
+            value.SetValue(highlightText);
+            editor.SetFocus();EditorControlKey(0x24);
+            EditorControlKey(0x46);
+            ((ValuePattern)ById(window,"SearchTermBox").GetCurrentPattern(ValuePattern.Pattern)).SetValue("VURGU");
+            Wait(()=>ById(window,"FindStatusText").Current.Name.Contains("5 eşleşme")?"count":null,"five highlight matches");
+            Wait(()=>CountAmberBands(editor.Current.BoundingRectangle)==2?"pixels":null,"two visible top highlight bands");
+            Click(ById(window,"ThemeToggleButton"));
+            Wait(()=>CountAmberBands(editor.Current.BoundingRectangle)==2?"pixels":null,"two top highlight bands after theme change");
+            Click(ById(window,"ThemeToggleButton"));
+            editor.SetFocus();EditorControlKey(0x23);
+            Wait(()=>CountAmberBands(editor.Current.BoundingRectangle)==3?"pixels":null,"three bottom highlight bands after scrolling");
+            EditorKeybd(0x1b,0,0,UIntPtr.Zero);EditorKeybd(0x1b,0,2,UIntPtr.Zero);
+            Wait(()=>CountAmberBands(editor.Current.BoundingRectangle)==0?"clear":null,"Escape clears highlight pixels");
+            Require(value.Current.Value==highlightText&&File.ReadAllText(copy)==edited+"! Toplu","Search rendering changed text or disk");
+            Console.WriteLine("1/1 TUR73 hosted desktop highlight pixel bands, theme, scrolling and removal checks passed.");
+
+            void InvokeFileMenu(string id)
+            {
+                var menu=ById(window,"MarkdownFileMenu");
+                ((ExpandCollapsePattern)menu.GetCurrentPattern(ExpandCollapsePattern.Pattern)).Expand();
+                Click(ById(menu,id));
+            }
             void SubmitSaveAs(AutomationElement dialog,string path)
             {
                 var input=(ValuePattern)ById(dialog,"SaveAsDestinationInput").GetCurrentPattern(ValuePattern.Pattern);
@@ -175,6 +213,40 @@ internal static partial class Program
         catch{if(!process.HasExited)DumpWindows(process.Id);throw;}
         finally{if(!process.HasExited){process.Kill(entireProcessTree:true);process.WaitForExit(10000);}Directory.Delete(folder.FullName,true);}
     }
+    private static int CountAmberBands(Rect bounds)
+    {
+        if(bounds.IsEmpty||bounds.Width<20||bounds.Height<20)return -1;
+        // The adorner's translucent amber over the white editor has RGB near 255/231/175.
+        // Count separate horizontal pixel bands, rather than treating a single colored pixel as proof.
+        IntPtr dc=HighlightGetDc(IntPtr.Zero);
+        if(dc==IntPtr.Zero)throw new IOException("Could not access hosted desktop pixels");
+        try
+        {
+            int bands=0,previous=-100;
+            int left=(int)Math.Ceiling(bounds.Left)+3,right=Math.Min((int)Math.Floor(bounds.Right)-18,left+180);
+            int top=(int)Math.Ceiling(bounds.Top)+3,bottom=(int)Math.Floor(bounds.Bottom)-3;
+            for(int y=top;y<bottom;y+=3)
+            {
+                int hits=0;
+                for(int x=left;x<right;x+=3)
+                {
+                    uint rgb=HighlightGetPixel(dc,x,y);
+                    if(rgb==0xffffffff)continue;
+                    int red=(int)(rgb&255),green=(int)((rgb>>8)&255),blue=(int)((rgb>>16)&255);
+                    if(red>=245&&green>=215&&green<=242&&blue>=150&&blue<=195&&green-blue>=30)hits++;
+                    if(hits>=3)break;
+                }
+                if(hits<3)continue;
+                if(y-previous>9)bands++;
+                previous=y;
+            }
+            return bands;
+        }
+        finally{HighlightReleaseDc(IntPtr.Zero,dc);}
+    }
+    [DllImport("user32.dll",EntryPoint="GetDC")]private static extern IntPtr HighlightGetDc(IntPtr window);
+    [DllImport("user32.dll",EntryPoint="ReleaseDC")]private static extern int HighlightReleaseDc(IntPtr window,IntPtr dc);
+    [DllImport("gdi32.dll",EntryPoint="GetPixel")]private static extern uint HighlightGetPixel(IntPtr dc,int x,int y);
     private static void EditorControlKey(byte key)
     {EditorKeybd(0x11,0,0,UIntPtr.Zero);EditorKeybd(key,0,0,UIntPtr.Zero);EditorKeybd(key,0,2,UIntPtr.Zero);EditorKeybd(0x11,0,2,UIntPtr.Zero);}
     [DllImport("user32.dll",EntryPoint="keybd_event")]private static extern void EditorKeybd(byte key,byte scan,uint flags,UIntPtr extra);
