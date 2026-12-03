@@ -37,6 +37,21 @@ Check("literal match ranges and navigation use identical non-overlapping offsets
     Yes(MarkdownEditing.Find("aaaa", "aa", 2, true, false) == 0);
     Yes(MarkdownEditing.Find("aaaa", "aa", 4, false, false) == 0);
 });
+Check("large Turkish literal search records time and allocations without a machine-dependent limit", () =>
+{
+    const string block = "IŞIK ışık İĞDE iğde 😀\n";
+    const int repeats = 50000;
+    string large = string.Concat(Enumerable.Repeat(block, repeats));
+    _ = MarkdownEditing.FindMatches(block, "ışık", false);
+    long before = GC.GetAllocatedBytesForCurrentThread();
+    var sw = System.Diagnostics.Stopwatch.StartNew();
+    var matches = MarkdownEditing.FindMatches(large, "ışık", false);
+    sw.Stop();
+    long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+    Yes(matches.Count == repeats * 2 && matches[0] == 0 && matches[1] == 5 &&
+        matches[^1] == (repeats - 1) * block.Length + 5);
+    Console.WriteLine($"TUR73 large search chars={large.Length} hits={matches.Count} elapsed_ms={sw.ElapsedMilliseconds} allocated_bytes={allocated}");
+});
 foreach(string ext in new[]{"md","txt","html","rtf","docx","odt"})
 {
     Check(ext+" export retains current buffer and preserves source/sidecar",()=>

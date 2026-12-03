@@ -241,10 +241,10 @@
                                     <Button Content="Kod" Tag="code" Click="FormatMarkdown_Click" Padding="8,4"/>
                                     <Button Content="Tablo" Tag="table" Click="FormatMarkdown_Click" Padding="8,4"/>
                                 </WrapPanel>
-                                <StackPanel x:Name="FindBar" Visibility="Collapsed" Margin="0,0,0,8">
+                                <StackPanel x:Name="FindBar" Visibility="Collapsed" Margin="0,0,0,8" Background="{DynamicResource PanelSurface}">
                                     <WrapPanel>
                                         <TextBlock Text="Bul:" VerticalAlignment="Center" Foreground="{DynamicResource PrimaryInk}" Margin="0,0,5,0"/>
-                                        <TextBox x:Name="SearchTermBox" Width="180" TextChanged="FindQuery_Changed" KeyDown="FindTerm_KeyDown" AutomationProperties.AutomationId="SearchTermBox" AutomationProperties.Name="Belge içinde aranacak metin"/>
+                                        <TextBox x:Name="SearchTermBox" Background="{DynamicResource PanelSurface}" Foreground="{DynamicResource PrimaryInk}" CaretBrush="{DynamicResource PrimaryInk}" Width="180" TextChanged="FindQuery_Changed" KeyDown="FindTerm_KeyDown" AutomationProperties.AutomationId="SearchTermBox" AutomationProperties.Name="Belge içinde aranacak metin"/>
                                         <Button Content="Önceki" Click="FindPrevious_Click" AutomationProperties.AutomationId="FindPreviousButton"/>
                                         <Button Content="Sonraki" Click="FindNext_Click" AutomationProperties.AutomationId="FindNextButton"/>
                                         <CheckBox x:Name="FindCaseSensitive" Checked="FindQuery_Changed" Unchecked="FindQuery_Changed" AutomationProperties.AutomationId="FindCaseSensitive" Content="Harf duyarlı" VerticalAlignment="Center" Foreground="{DynamicResource PrimaryInk}" Margin="8,0"/>
@@ -252,7 +252,7 @@
                                     </WrapPanel>
                                     <WrapPanel Margin="0,5,0,0">
                                         <TextBlock Text="Yeni:" VerticalAlignment="Center" Foreground="{DynamicResource PrimaryInk}" Margin="0,0,5,0"/>
-                                        <TextBox x:Name="ReplaceTermBox" Width="180" AutomationProperties.AutomationId="ReplaceTermBox" AutomationProperties.Name="Yerine yazılacak metin"/>
+                                        <TextBox x:Name="ReplaceTermBox" Background="{DynamicResource PanelSurface}" Foreground="{DynamicResource PrimaryInk}" CaretBrush="{DynamicResource PrimaryInk}" Width="180" AutomationProperties.AutomationId="ReplaceTermBox" AutomationProperties.Name="Yerine yazılacak metin"/>
                                         <Button Content="Değiştir" Click="ReplaceOne_Click"/>
                                         <Button Content="Tümünü Değiştir" Click="ReplaceAll_Click" AutomationProperties.AutomationId="ReplaceAllButton"/>
                                     </WrapPanel>

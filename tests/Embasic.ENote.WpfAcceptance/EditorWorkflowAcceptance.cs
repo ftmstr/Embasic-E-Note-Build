@@ -70,6 +70,22 @@ internal static partial class Program
             editor=ById(window,"MarkdownSourceText");value=(ValuePattern)editor.GetCurrentPattern(ValuePattern.Pattern);
             value.SetValue(edited);
             Console.WriteLine("1/1 TUR73 Turkish matching and live tab search isolation checks passed.");
+            value.SetValue("I ı İ i");
+            editor.SetFocus();EditorControlKey(0x24);
+            term=(ValuePattern)ById(window,"SearchTermBox").GetCurrentPattern(ValuePattern.Pattern);
+            term.SetValue("i");
+            Click(ById(window,"FindNextButton"));
+            Wait(()=>ById(window,"FindStatusText").Current.Name.Contains("5. karakter")?"first":null,"first dotted match");
+            Click(ById(window,"FindNextButton"));
+            Wait(()=>ById(window,"FindStatusText").Current.Name.Contains("7. karakter")?"next":null,"second dotted match");
+            Click(ById(window,"FindPreviousButton"));
+            Wait(()=>ById(window,"FindStatusText").Current.Name.Contains("5. karakter")?"previous":null,"previous dotted match");
+            var caseToggle=(TogglePattern)ById(window,"FindCaseSensitive").GetCurrentPattern(TogglePattern.Pattern);
+            caseToggle.Toggle();
+            Wait(()=>ById(window,"FindStatusText").Current.Name.StartsWith("1 eşleşme")?"one":null,"case sensitive count");
+            caseToggle.Toggle();
+            value.SetValue(edited);
+            Console.WriteLine("1/1 TUR73 next previous and case toggle checks passed.");
             editor.SetFocus();EditorControlKey(0x48);
             Wait(()=>ById(window,"ReplaceTermBox").Current.HasKeyboardFocus?"focused":null,"Ctrl+H replace focus");
             EditorKeybd(0x11,0,0,UIntPtr.Zero);EditorKeybd(0x10,0,0,UIntPtr.Zero);
@@ -103,6 +119,31 @@ internal static partial class Program
             Click(ById(menuDialog,"SaveAsCancelButton"));WaitClosed(process.Id,"Farklı kaydet (.md)");
             Require(value.Current.Value==edited&&File.ReadAllText(source)==original,"File menu Save As cancellation changed draft");
             Console.WriteLine("1/1 TUR73 File menu Save As command checks passed.");
+            string picked=Directory.CreateDirectory(Path.Combine(folder.FullName,"Seçilen klasör")).FullName;
+            Click(ById(window,"SaveAsMarkdownButton"));
+            var pickerDialog=Dialog(process.Id,"Farklı kaydet (.md)");
+            var destinationField=(ValuePattern)ById(pickerDialog,"SaveAsDestinationInput").GetCurrentPattern(ValuePattern.Pattern);
+            string suggested=destinationField.Current.Value;
+            Click(ById(pickerDialog,"SaveAsBrowseButton"));
+            const string browseTitle="Yeni Markdown dosyası için klasör seçin";
+            var browse=Dialog(process.Id,browseTitle);
+            Click(DialogButton(browse,["2"],["Cancel","İptal"]));WaitClosed(process.Id,browseTitle);
+            Require(destinationField.Current.Value==suggested,"Folder picker cancellation changed the filename");
+            Click(ById(pickerDialog,"SaveAsBrowseButton"));browse=Dialog(process.Id,browseTitle);
+            var folderField=Wait(()=>Find(browse,AutomationElement.AutomationIdProperty,"1152",ControlType.Edit)
+                ??Find(browse,AutomationElement.AutomationIdProperty,"1148",ControlType.Edit)
+                ??Find(browse,AutomationElement.AutomationIdProperty,"1001",ControlType.Edit)
+                ??Find(browse,AutomationElement.NameProperty,"Folder:",ControlType.Edit),"native folder path field");
+            ((ValuePattern)folderField.GetCurrentPattern(ValuePattern.Pattern)).SetValue(picked);
+            Click(DialogButton(browse,["1"],["Select Folder","Select folder","Klasör Seç","Klasörü Seç"]));
+            WaitClosed(process.Id,browseTitle);
+            Wait(()=>destinationField.Current.Value==Path.Combine(picked,Path.GetFileName(suggested))?"selected":null,"folder chooser target");
+            destinationField.SetValue(Path.Combine(picked,"secret.emd"));
+            Click(ById(pickerDialog,"SaveAsAcceptButton"));
+            Wait(()=>ById(pickerDialog,"SaveAsPathError").Current.Name.Contains("yalnız .md")?"rejected":null,"secure extension refusal");
+            Click(ById(pickerDialog,"SaveAsCancelButton"));WaitClosed(process.Id,"Farklı kaydet (.md)");
+            Require(!Directory.EnumerateFileSystemEntries(picked).Any()&&File.ReadAllText(source)==original&&value.Current.Value==edited,"Folder chooser or invalid extension modified disk/draft");
+            Console.WriteLine("1/1 TUR73 native folder chooser selection cancellation and secure extension refusal checks passed.");
             string occupied=Path.Combine(folder.FullName,"occupied.md");File.WriteAllText(occupied,"existing");
             Click(ById(window,"SaveAsMarkdownButton"));saveAs=Dialog(process.Id,"Farklı kaydet (.md)");
             SubmitSaveAs(saveAs,occupied);
