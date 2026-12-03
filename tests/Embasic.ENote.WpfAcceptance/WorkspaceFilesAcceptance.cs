@@ -31,7 +31,59 @@ internal static partial class Program
             OpenSource(window, process!.Id, one); var value = Editor(); value.SetValue(editedOne);
             OpenSource(window, process.Id, two); Editor().SetValue(editedTwo);
             DocumentTab("one.md *"); value = Editor();
-            ExpandTree(folder.Name); ExpandTree("A"); SelectTree("one.md");
+
+            // TUR72: the editor action targets the active tab, not the workspace selection.
+            ExpandTree(folder.Name); ExpandTree("B"); SelectTree("two.md");
+            var activeRename = ById(window, "RenameActiveMarkdownButton");
+            Require(activeRename.Current.IsEnabled, "Active workspace Markdown rename unavailable");
+            Click(activeRename);
+            var activeDialog = Dialog(process.Id, "Yeniden adlandır");
+            Require(((ValuePattern)ById(activeDialog, "EntryNameInput").GetCurrentPattern(ValuePattern.Pattern))
+                .Current.Value == "one.md", "Rename dialog used the selected tree node instead of the active tab");
+            Click(DialogButton(activeDialog, [], ["İptal"])); WaitClosed(process.Id, "Yeniden adlandır");
+            Require(File.ReadAllText(one) == savedOne && Editor().Current.Value == editedOne &&
+                File.ReadAllBytes(one + WorkspaceFileOperations.LayoutSuffix).SequenceEqual(layoutOne),
+                "Active rename cancellation changed the note, draft or layout");
+            Console.WriteLine("1/1 TUR72 active Markdown rename cancellation and tree independence checks passed.");
+
+            string collision = Path.Combine(a, "Çakışma.md");
+            File.WriteAllText(collision, "existing target");
+            RenameActive("Çakışma.md"); Warning();
+            Require(File.ReadAllText(collision) == "existing target" && File.ReadAllText(one) == savedOne &&
+                Editor().Current.Value == editedOne, "Active rename overwrote a destination or changed a draft");
+            File.Delete(collision);
+            Console.WriteLine("1/1 TUR72 active Markdown rename refuses a destination collision checks passed.");
+
+            File.WriteAllText(one, "EXTERNAL CHANGE");
+            RenameActive("Harici.md"); Warning();
+            Require(File.ReadAllText(one) == "EXTERNAL CHANGE" && !File.Exists(Path.Combine(a, "Harici.md")) &&
+                Editor().Current.Value == editedOne, "Active rename lost an externally changed note or draft");
+            File.WriteAllText(one, savedOne);
+            Console.WriteLine("1/1 TUR72 active Markdown rename refuses external revisions checks passed.");
+
+            string unicode = Path.Combine(a, "Çığ ve Ölçü.md");
+            RenameActive("Çığ ve Ölçü.md");
+            Done(() => File.Exists(unicode) && !File.Exists(one) &&
+                Find(window, AutomationElement.NameProperty, "Çığ ve Ölçü.md *", ControlType.TabItem) is not null);
+            Require(Editor().Current.Value == editedOne && File.ReadAllText(unicode) == savedOne &&
+                File.ReadAllBytes(unicode + WorkspaceFileOperations.LayoutSuffix).SequenceEqual(layoutOne) &&
+                !File.Exists(one + WorkspaceFileOperations.LayoutSuffix) && File.ReadAllText(two) == savedTwo,
+                "Active rename lost bytes/layout/draft or changed the tree-selected peer");
+            Console.WriteLine("1/1 TUR72 active Markdown Unicode rename retains disk bytes, layout and unsaved buffer checks passed.");
+
+            DocumentTab("two.md *");
+            Require(Editor().Current.Value == editedTwo, "Active rename changed another open draft");
+            DocumentTab("Çığ ve Ölçü.md *");
+            RenameActive("one.md");
+            Done(() => File.Exists(one) && !File.Exists(unicode) &&
+                Find(window, AutomationElement.NameProperty, "one.md *", ControlType.TabItem) is not null);
+            Require(Editor().Current.Value == editedOne && File.ReadAllText(one) == savedOne &&
+                File.ReadAllBytes(one + WorkspaceFileOperations.LayoutSuffix).SequenceEqual(layoutOne),
+                "Active rename back lost draft or sidecar");
+            Console.WriteLine("1/1 TUR72 active Markdown rename preserves peer draft and updates the existing tab path checks passed.");
+
+            value = Editor();
+            ExpandTree("A"); SelectTree("one.md");
             Click(ById(window, "RenameEntryButton")); var rename = Dialog(process.Id, "Yeniden adlandır");
             Click(DialogButton(rename, [], ["İptal"])); WaitClosed(process.Id, "Yeniden adlandır");
             Click(ById(window, "MoveEntryButton")); var move = Dialog(process.Id, "Çalışma alanı içinde hedef klasörü seçin");
@@ -146,6 +198,13 @@ internal static partial class Program
             {
                 if (keyboard) { EditorKeybd(0x71, 0, 0, UIntPtr.Zero); EditorKeybd(0x71, 0, 2, UIntPtr.Zero); }
                 else Click(ById(window, "RenameEntryButton"));
+                var d = Dialog(process!.Id, "Yeniden adlandır");
+                ((ValuePattern)ById(d, "EntryNameInput").GetCurrentPattern(ValuePattern.Pattern)).SetValue(name);
+                Click(ById(d, "EntryNameAccept")); WaitClosed(process.Id, "Yeniden adlandır");
+            }
+            void RenameActive(string name)
+            {
+                Click(ById(window, "RenameActiveMarkdownButton"));
                 var d = Dialog(process!.Id, "Yeniden adlandır");
                 ((ValuePattern)ById(d, "EntryNameInput").GetCurrentPattern(ValuePattern.Pattern)).SetValue(name);
                 Click(ById(d, "EntryNameAccept")); WaitClosed(process.Id, "Yeniden adlandır");
