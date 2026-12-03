@@ -228,6 +228,48 @@ internal static partial class Program
             Require(value.Current.Value==highlightText&&File.ReadAllText(copy)==edited+"! Toplu","Search rendering changed text or disk");
             Console.WriteLine("1/1 TUR73 hosted desktop highlight pixel bands, theme, scrolling and removal checks passed.");
 
+            string large=string.Concat(Enumerable.Repeat("IŞIK ışık İĞDE iğde 😀\n",10000));
+            // Keep the source canvas in write mode while measuring UIA-driven end-to-end search.
+            var mode=ByName(window,"Markdown görünüm modu",ControlType.ComboBox);
+            var modeExpand=(ExpandCollapsePattern)mode.GetCurrentPattern(ExpandCollapsePattern.Pattern);
+            modeExpand.Expand();Select(ByName(mode,"Yaz",ControlType.ListItem));
+            if(modeExpand.Current.ExpandCollapseState==ExpandCollapseState.Expanded)modeExpand.Collapse();
+            editor=ById(window,"MarkdownSourceText");value=(ValuePattern)editor.GetCurrentPattern(ValuePattern.Pattern);
+            var clock=Stopwatch.StartNew();value.SetValue(large);
+            Wait(()=>value.Current.Value==large?"loaded":null,"large live editor buffer");
+            long loadMs=clock.ElapsedMilliseconds;
+            editor.SetFocus();EditorControlKey(0x24);EditorControlKey(0x46);
+            var search=ById(window,"SearchTermBox");
+            var largeTerm=(ValuePattern)search.GetCurrentPattern(ValuePattern.Pattern);
+            clock.Restart();largeTerm.SetValue("ışık");
+            Wait(()=>ById(window,"FindStatusText").Current.Name.StartsWith("20000 eşleşme")?"count":null,"large live query count");
+            long queryMs=clock.ElapsedMilliseconds;
+            clock.Restart();Click(ById(window,"FindNextButton"));
+            Wait(()=>ById(window,"FindStatusText").Current.Name.Contains("1/20000")?"first":null,"large first ordinal");
+            long nextMs=clock.ElapsedMilliseconds;
+            Click(ById(window,"FindNextButton"));
+            Wait(()=>ById(window,"FindStatusText").Current.Name.Contains("2/20000")?"second":null,"large next ordinal");
+            Require(value.Current.Value==large&&File.ReadAllText(copy)==edited+"! Toplu","Large search modified buffer or disk");
+            Console.WriteLine($"TUR73 WPF large chars={large.Length} hits=20000 load_ms={loadMs} query_ms={queryMs} next_ms={nextMs}");
+            Console.WriteLine("1/1 TUR73 large WPF live buffer and search response checks passed.");
+
+            // Sample the actual search box background; contrast uses the declared foreground palette,
+            // not a claim that antialiased text glyphs have been independently color-measured.
+            CheckSearchPalette(0x00FFFFFF,0x00172033,0x0064748B,"light");
+            Click(ById(window,"ThemeToggleButton"));
+            CheckSearchPalette(0x00172131,0x00E8EDF5,0x00A8B9CE,"dark");
+            Click(ById(window,"ThemeToggleButton"));
+            Console.WriteLine("1/1 TUR73 rendered search background and configured text contrast checks passed.");
+
+            void CheckSearchPalette(uint background,uint foreground,uint secondary,string theme)
+            {
+                Wait(()=>SearchBackgroundMatches(ById(window,"SearchTermBox").Current.BoundingRectangle,background)
+                    &&SearchBackgroundMatches(ById(window,"ReplaceTermBox").Current.BoundingRectangle,background)?"palette":null,"rendered "+theme+" search backgrounds");
+                double primaryRatio=Contrast(foreground,background),secondaryRatio=Contrast(secondary,background);
+                Require(primaryRatio>=4.5&&secondaryRatio>=4.5,"Configured search text contrast below 4.5:1");
+                Console.WriteLine($"TUR73 contrast theme={theme} primary={primaryRatio:F2} secondary={secondaryRatio:F2}");
+            }
+
             void InvokeFileMenu(string id)
             {
                 var menu=ById(window,"MarkdownFileMenu");
@@ -253,6 +295,36 @@ internal static partial class Program
         }
         catch{if(!process.HasExited)DumpWindows(process.Id);throw;}
         finally{if(!process.HasExited){process.Kill(entireProcessTree:true);process.WaitForExit(10000);}Directory.Delete(folder.FullName,true);}
+    }
+    private static bool SearchBackgroundMatches(Rect bounds,uint expected)
+    {
+        if(bounds.IsEmpty||bounds.Width<30||bounds.Height<10)return false;
+        IntPtr dc=HighlightGetDc(IntPtr.Zero);
+        if(dc==IntPtr.Zero)return false;
+        try
+        {
+            int matched=0;
+            for(int dx=8;dx<=24;dx+=4)
+            {
+                uint rgb=HighlightGetPixel(dc,(int)bounds.Right-dx,(int)(bounds.Top+bounds.Height/2));
+                if(rgb==0xffffffff)continue;
+                uint normal=((rgb&255)<<16)|(rgb&0xff00)|((rgb>>16)&255);
+                if(normal==expected)matched++;
+            }
+            return matched>=3;
+        }
+        finally{HighlightReleaseDc(IntPtr.Zero,dc);}
+    }
+    private static double Contrast(uint a,uint b)
+    {
+        static double L(uint c)
+        {
+            static double Channel(uint n)
+            {double v=n/255.0;return v<=0.04045?v/12.92:Math.Pow((v+0.055)/1.055,2.4);}
+            return 0.2126*Channel((c>>16)&255)+0.7152*Channel((c>>8)&255)+0.0722*Channel(c&255);
+        }
+        double x=L(a),y=L(b);
+        return (Math.Max(x,y)+0.05)/(Math.Min(x,y)+0.05);
     }
     private static int CountAmberBands(Rect bounds)
     {

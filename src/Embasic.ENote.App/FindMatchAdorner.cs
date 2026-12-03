@@ -34,7 +34,8 @@ internal sealed class FindMatchAdorner(TextBox editor) : Adorner(editor)
         int firstLine = editor.GetFirstVisibleLineIndex(), lastLine = editor.GetLastVisibleLineIndex();
         if (firstLine < 0 || lastLine < firstLine) return;
         int first = editor.GetCharacterIndexFromLineIndex(firstLine);
-        int last = Math.Min(editor.Text.Length, editor.GetCharacterIndexFromLineIndex(lastLine) + editor.GetLineLength(lastLine));
+        string text = editor.Text;
+        int last = Math.Min(text.Length, editor.GetCharacterIndexFromLineIndex(lastLine) + editor.GetLineLength(lastLine));
         if (first < 0 || last <= first) return;
 
         // Clip to the actual text viewport, excluding the scrollbar and border.
@@ -52,7 +53,7 @@ internal sealed class FindMatchAdorner(TextBox editor) : Adorner(editor)
                 int end = Math.Min(last, _matches[at] + _length);
                 for (int ch = Math.Max(first, _matches[at]); ch < end; ch++)
                 {
-                    if (editor.Text[ch] is '\r' or '\n') continue;
+                    if (text[ch] is '\r' or '\n') continue;
                     Rect a = editor.GetRectFromCharacterIndex(ch, false);
                     Rect b = editor.GetRectFromCharacterIndex(ch, true);
                     if (a.IsEmpty || b.IsEmpty || Math.Abs(a.Y - b.Y) > 1) continue;

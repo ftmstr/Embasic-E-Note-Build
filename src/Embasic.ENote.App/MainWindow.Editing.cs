@@ -2,6 +2,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Threading;
@@ -49,10 +50,35 @@ public partial class MainWindow
     private FindMatchAdorner? _findAdorner;
     private AdornerLayer? _findLayer;
     private bool _findRefreshQueued;
+    // Only the active, visible search retains offsets. No history or disk persistence.
+    private string? _findText, _findQuery;
+    private bool _findMatchCase;
+    private List<int>? _findMatches;
+
+    private List<int> CurrentFindMatches(string text)
+    {
+        string query = SearchTermBox.Text;
+        bool matchCase = FindCaseSensitive.IsChecked == true;
+        if (_findMatches is not null && string.Equals(_findText, text, StringComparison.Ordinal) && _findQuery == query && _findMatchCase == matchCase)
+            return _findMatches;
+        _findText = text; _findQuery = query; _findMatchCase = matchCase;
+        return _findMatches = MarkdownEditing.FindMatches(text, query, matchCase);
+    }
+
+    private void ClearFindMatches()
+    { _findText = _findQuery = null; _findMatches = null; }
+
+    private void SetFindStatus(string message)
+    {
+        if (FindStatusText.Text == message) return;
+        FindStatusText.Text = message;
+        UIElementAutomationPeer.FromElement(FindStatusText)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+    }
 
     private void HideFind_Click(object sender,RoutedEventArgs e)
     {
         FindBar.Visibility=Visibility.Collapsed;
+        ClearFindMatches();
         RemoveFindHighlights();
         ActiveEditor?.Focus();
     }
@@ -73,7 +99,7 @@ public partial class MainWindow
             _findRefreshQueued = false;
             if (FindBar?.Visibility != Visibility.Visible || ActiveEditor is not { IsVisible: true } editor ||
                 SearchTermBox.Text.Length == 0)
-            { RemoveFindHighlights(); return; }
+            { ClearFindMatches(); RemoveFindHighlights(); return; }
             if (_findAdorner?.AdornedElement != editor)
             {
                 RemoveFindHighlights();
@@ -82,8 +108,7 @@ public partial class MainWindow
                 _findAdorner = new FindMatchAdorner(editor);
                 _findLayer.Add(_findAdorner);
             }
-            _findAdorner?.SetMatches(MarkdownEditing.FindMatches(editor.Text, SearchTermBox.Text,
-                FindCaseSensitive.IsChecked == true), SearchTermBox.Text.Length);
+            _findAdorner?.SetMatches(CurrentFindMatches(editor.Text), SearchTermBox.Text.Length);
         }));
     }
 
@@ -106,10 +131,10 @@ public partial class MainWindow
     {
         if (FindStatusText is null || FindBar?.Visibility != Visibility.Visible || SearchTermBox is null) return;
         if (SelectedTab is not { } tab || SearchTermBox.Text.Length == 0)
-        { RemoveFindHighlights(); FindStatusText.Text = "Metin araması · Enter: sonraki · Shift+Enter: önceki"; return; }
-        int count = MarkdownEditing.FindMatches(tab.Text, SearchTermBox.Text, FindCaseSensitive.IsChecked == true).Count;
+        { ClearFindMatches(); RemoveFindHighlights(); SetFindStatus("Metin araması · Enter: sonraki · Shift+Enter: önceki"); return; }
+        int count = CurrentFindMatches(tab.Text).Count;
         QueueFindHighlights();
-        FindStatusText.Text = count == 0 ? "Eşleşme bulunamadı." : $"{count} eşleşme · Enter: sonraki · Shift+Enter: önceki";
+        SetFindStatus(count == 0 ? "Eşleşme bulunamadı." : $"{count} eşleşme · Enter: sonraki · Shift+Enter: önceki");
     }
     private void FindTerm_KeyDown(object sender,KeyEventArgs e)
     {if(e.Key==Key.Enter){FindInNote(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift));e.Handled=true;}}
@@ -119,11 +144,14 @@ public partial class MainWindow
     {
         if(ActiveEditor is not { } editor || SearchTermBox.Text.Length==0)return;
         int start=backwards?editor.SelectionStart:editor.SelectionStart+editor.SelectionLength;
-        int index=MarkdownEditing.Find(editor.Text,SearchTermBox.Text,start,backwards,FindCaseSensitive.IsChecked==true);
-        if(index<0){FindStatusText.Text="Eşleşme bulunamadı.";return;}
+        var matches=CurrentFindMatches(editor.Text);
+        if(matches.Count==0){SetFindStatus("Eşleşme bulunamadı.");return;}
+        int at=matches.BinarySearch(start);if(at<0)at=~at;
+        int ordinal=backwards?(at==0?matches.Count-1:at-1):(at==matches.Count?0:at);
+        int index=matches[ordinal];
         editor.Select(index,SearchTermBox.Text.Length);editor.ScrollToLine(editor.GetLineIndexFromCharacterIndex(index));
-        RefreshFindStatus();
-        FindStatusText.Text += $" · {index+1}. karakter";
+        QueueFindHighlights();
+        SetFindStatus($"{matches.Count} eşleşme · {ordinal+1}/{matches.Count} · {index+1}. karakter");
     }
     private void ReplaceOne_Click(object sender,RoutedEventArgs e)
     {
@@ -139,10 +167,10 @@ public partial class MainWindow
         {
             var changed=MarkdownEditing.ReplaceAll(editor.Text,SearchTermBox.Text,ReplaceTermBox.Text,FindCaseSensitive.IsChecked==true);
             if(changed.Count>0){editor.BeginChange();try{editor.SelectAll();editor.SelectedText=changed.Text;editor.Select(0,0);}finally{editor.EndChange();}}
-            FindStatusText.Text=$"{changed.Count} eşleşme değiştirildi. Geri al: Ctrl+Z.";
+            SetFindStatus($"{changed.Count} eşleşme değiştirildi. Geri al: Ctrl+Z.");
             editor.Focus();
         }
-        catch(NotSupportedException error){FindStatusText.Text=error.Message;}
+        catch(NotSupportedException error){SetFindStatus(error.Message);}
     }
     private void FormatMarkdown_Click(object sender,RoutedEventArgs e)
     {
