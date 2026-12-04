@@ -82,6 +82,51 @@ internal static partial class Program
                 "Active rename back lost draft or sidecar");
             Console.WriteLine("1/1 TUR72 active Markdown rename preserves peer draft and updates the existing tab path checks passed.");
 
+            // Additional TUR72 boundaries: missing source, orphan target sidecar, unsaved layout and outside workspace.
+            File.Delete(one);
+            RenameActive("Eksik.md"); Warning();
+            Require(!File.Exists(one)&&!File.Exists(Path.Combine(a,"Eksik.md"))&&Editor().Current.Value==editedOne,
+                "Active rename recreated missing source or lost draft");
+            File.WriteAllText(one,savedOne);
+            string orphan=Path.Combine(a,"Yetim.md"), orphanLayout=orphan+WorkspaceFileOperations.LayoutSuffix;
+            File.WriteAllText(orphanLayout,"existing orphan layout");
+            RenameActive("Yetim.md"); Warning();
+            Require(!File.Exists(orphan)&&File.ReadAllText(orphanLayout)=="existing orphan layout"&&
+                File.ReadAllText(one)==savedOne&&Editor().Current.Value==editedOne,"Active rename replaced orphan layout or draft");
+            File.Delete(orphanLayout);
+            Console.WriteLine("1/1 TUR72 active rename rejects missing source and orphan layout checks passed.");
+
+            SetOrientation("Yatay");
+            Require(!pages.Read(one).Settings.Landscape,"Unsaved orientation unexpectedly changed disk");
+            RenameActive("Düzen.md");
+            string changed=Path.Combine(a,"Düzen.md");
+            Done(()=>File.Exists(changed)&&!File.Exists(one));
+            Select(ByName(window,"Sayfa Düzeni (önizleme)",ControlType.TabItem));
+            var orientation=ByName(window,"Sayfa yönünü seç",ControlType.ComboBox);
+            Require(((SelectionPattern)orientation.GetCurrentPattern(SelectionPattern.Pattern)).Current.GetSelection().Single().Current.Name=="Yatay"
+                &&!pages.Read(changed).Settings.Landscape,"Active rename lost unsaved orientation or saved it");
+            Select(ById(window,"MarkdownNotesTab"));
+            RenameActive("one.md"); Done(()=>File.Exists(one)&&!File.Exists(changed));
+            SetOrientation("Dikey");
+            Require(Editor().Current.Value==editedOne&&File.ReadAllBytes(one+WorkspaceFileOperations.LayoutSuffix).SequenceEqual(layoutOne),
+                "Active rename layout roundtrip changed draft or saved layout");
+            Console.WriteLine("1/1 TUR72 active rename preserves unsaved page orientation checks passed.");
+
+            string outside=Path.Combine(Path.GetTempPath(),"enote-outside-"+Guid.NewGuid().ToString("N")+".md");
+            File.WriteAllText(outside,"outside");
+            try
+            {
+                OpenSource(window,process.Id,outside);
+                Wait(()=>Editor().Current.Value=="outside"?"opened":null,"outside workspace note");
+                Require(!ById(window,"RenameActiveMarkdownButton").Current.IsEnabled,"Outside workspace rename is enabled");
+                ById(window,"MarkdownSourceText").SetFocus();EditorControlKey(0x57);
+                Wait(()=>Find(window,AutomationElement.NameProperty,Path.GetFileName(outside),ControlType.TabItem) is null?"closed":null,"outside tab closed");
+                Require(File.ReadAllText(outside)=="outside","Outside file changed");
+                DocumentTab("one.md *");
+            }
+            finally{File.Delete(outside);}
+            Console.WriteLine("1/1 TUR72 active rename is disabled for outside workspace notes checks passed.");
+
             value = Editor();
             ExpandTree("A"); SelectTree("one.md");
             Click(ById(window, "RenameEntryButton")); var rename = Dialog(process.Id, "Yeniden adlandır");
@@ -245,6 +290,16 @@ internal static partial class Program
                 var item = NamedContainer(name, ControlType.TreeItem, ById(window, "WorkspaceTree"));
                 var p = (ExpandCollapsePattern)item.GetCurrentPattern(ExpandCollapsePattern.Pattern);
                 if (p.Current.ExpandCollapseState == ExpandCollapseState.Collapsed) p.Expand();
+            }
+            void SetOrientation(string name)
+            {
+                Select(ByName(window,"Sayfa Düzeni (önizleme)",ControlType.TabItem));
+                var combo=ByName(window,"Sayfa yönünü seç",ControlType.ComboBox);
+                var p=(ExpandCollapsePattern)combo.GetCurrentPattern(ExpandCollapsePattern.Pattern);
+                p.Expand(); Select(ByName(combo,name,ControlType.ListItem));
+                if(p.Current.ExpandCollapseState==ExpandCollapseState.Expanded)p.Collapse();
+                Wait(()=>((SelectionPattern)combo.GetCurrentPattern(SelectionPattern.Pattern)).Current.GetSelection().Single().Current.Name==name?"selected":null,"page orientation "+name);
+                Select(ById(window,"MarkdownNotesTab"));
             }
             void DocumentTab(string name) => Select(ByName(window, name, ControlType.TabItem));
         }

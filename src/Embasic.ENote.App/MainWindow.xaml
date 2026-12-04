@@ -167,6 +167,16 @@
                     <TabItem x:Name="MarkdownSectionTab" Header="Notlar (.md)" AutomationProperties.AutomationId="MarkdownNotesTab">
                         <DockPanel Margin="10">
                             <StackPanel DockPanel.Dock="Top">
+                                <Menu Margin="0,0,0,5" Background="{DynamicResource PanelSurface}" Foreground="{DynamicResource PrimaryInk}">
+                                    <MenuItem Header="_Dosya" AutomationProperties.AutomationId="MarkdownFileMenu">
+                                        <MenuItem x:Name="SaveMarkdownMenu" AutomationProperties.AutomationId="SaveMarkdownMenu" Header="Kaydet" InputGestureText="Ctrl+S" Click="SaveMarkdown_Click" IsEnabled="False"/>
+                                        <MenuItem x:Name="SaveAsMarkdownMenu" AutomationProperties.AutomationId="SaveAsMarkdownMenu" Header="Farklı kaydet…" InputGestureText="Ctrl+Shift+S" Click="SaveAsMarkdown_Click" IsEnabled="False"/>
+                                        <MenuItem x:Name="SaveAllMarkdownMenu" AutomationProperties.AutomationId="SaveAllMarkdownMenu" Header="Tümünü kaydet" Click="SaveAllMarkdown_Click" IsEnabled="False"/>
+                                    </MenuItem>
+                                    <MenuItem Header="_Düzen">
+                                        <MenuItem Header="Bul / Değiştir" InputGestureText="Ctrl+F" Click="ShowFind_Click"/>
+                                    </MenuItem>
+                                </Menu>
                                 <WrapPanel Margin="0,0,0,8">
                                     <Button Content="Yeni .md (Ctrl+Alt+N)" Click="NewMarkdown_Click" Padding="8,5" Margin="0,0,6,0"/>
                                     <Button Content="Aç (Ctrl+O)" Click="OpenMarkdown_Click" Padding="8,5" Margin="0,0,6,0"
@@ -186,12 +196,22 @@
                                             AutomationProperties.AutomationId="RenameActiveMarkdownButton"/>
                                     <Button Content="RTF Düzenle (Ctrl+Alt+R)" Click="OpenRtf_Click" Padding="8,5" Margin="0,0,6,0"/>
                                     <Button Content="DOCX / ODT (Ctrl+Alt+D)" Click="OpenOfflineWord_Click" Padding="8,5" Margin="0,0,6,0"/>
-                                    <Button Content="Kaydet (Ctrl+S)" Click="SaveMarkdown_Click" Padding="8,5" Margin="0,0,6,0"/>
+                                    <Button x:Name="SaveMarkdownButton" Content="Kaydet (Ctrl+S)" Click="SaveMarkdown_Click" IsEnabled="False" Padding="8,5" Margin="0,0,6,0"
+                                            AutomationProperties.AutomationId="SaveMarkdownButton"/>
+                                    <Button x:Name="SaveAsMarkdownButton" Content="Farklı kaydet…" Click="SaveAsMarkdown_Click" IsEnabled="False" Padding="8,5" Margin="0,0,6,0"
+                                            ToolTip="Farklı kaydet (Ctrl+Shift+S)" AutomationProperties.AutomationId="SaveAsMarkdownButton"/>
                                     <Button x:Name="SaveAllMarkdownButton" Content="Tümünü kaydet"
                                             Click="SaveAllMarkdown_Click" IsEnabled="False" Padding="8,5" Margin="0,0,6,0"
                                             AutomationProperties.AutomationId="SaveAllMarkdownButton"/>
                                     <Button x:Name="ExportDocumentCopyButton" Content="Dışa Aktar…" Click="ExportCopy_Click" IsEnabled="False" Padding="8,5" Margin="0,0,6,0" AutomationProperties.AutomationId="ExportDocumentCopyButton"/>
-                                    <Button Content="Bul / Değiştir (Ctrl+F)" Click="ShowFind_Click" Padding="8,5" Margin="0,0,6,0" AutomationProperties.AutomationId="ShowFindButton"/>
+                                    <Button Click="ShowFind_Click" Padding="8,5" Margin="0,0,6,0" ToolTip="Belgede bul (Ctrl+F)"
+                                            AutomationProperties.AutomationId="ShowFindButton" AutomationProperties.Name="Bul / Değiştir (Ctrl+F)">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Width="15" Height="15" Stretch="Uniform" StrokeThickness="1.8" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                  Data="M 10,6 A 4,4 0 1 1 2,6 A 4,4 0 1 1 10,6 M 9,9 L 14,14" Margin="0,0,5,0"/>
+                                            <TextBlock Text="Bul / Değiştir (Ctrl+F)"/>
+                                        </StackPanel>
+                                    </Button>
                                     <Button x:Name="ExportMarkdownUdfButton" Content="UDF Kopyası" Click="ExportMarkdownUdf_Click"
                                             IsEnabled="False" Padding="8,5" Margin="0,0,6,0"/>
                                     <Button x:Name="PrintPreviewButton" Content="Baskı Önizlemesi (Ctrl+P)"
@@ -221,22 +241,22 @@
                                     <Button Content="Kod" Tag="code" Click="FormatMarkdown_Click" Padding="8,4"/>
                                     <Button Content="Tablo" Tag="table" Click="FormatMarkdown_Click" Padding="8,4"/>
                                 </WrapPanel>
-                                <StackPanel x:Name="FindBar" Visibility="Collapsed" Margin="0,0,0,8">
+                                <StackPanel x:Name="FindBar" Visibility="Collapsed" Margin="0,0,0,8" Background="{DynamicResource PanelSurface}">
                                     <WrapPanel>
                                         <TextBlock Text="Bul:" VerticalAlignment="Center" Foreground="{DynamicResource PrimaryInk}" Margin="0,0,5,0"/>
-                                        <TextBox x:Name="SearchTermBox" Width="180" TextChanged="FindQuery_Changed" KeyDown="FindTerm_KeyDown" AutomationProperties.AutomationId="SearchTermBox"/>
-                                        <Button Content="Önceki" Click="FindPrevious_Click"/>
+                                        <TextBox x:Name="SearchTermBox" Background="{DynamicResource PanelSurface}" Foreground="{DynamicResource PrimaryInk}" CaretBrush="{DynamicResource PrimaryInk}" Width="180" TextChanged="FindQuery_Changed" KeyDown="FindTerm_KeyDown" AutomationProperties.AutomationId="SearchTermBox" AutomationProperties.Name="Belge içinde aranacak metin"/>
+                                        <Button Content="Önceki" Click="FindPrevious_Click" AutomationProperties.AutomationId="FindPreviousButton"/>
                                         <Button Content="Sonraki" Click="FindNext_Click" AutomationProperties.AutomationId="FindNextButton"/>
-                                        <CheckBox x:Name="FindCaseSensitive" Content="Harf duyarlı" VerticalAlignment="Center" Foreground="{DynamicResource PrimaryInk}" Margin="8,0"/>
-                                        <Button Content="Kapat" Click="HideFind_Click"/>
+                                        <CheckBox x:Name="FindCaseSensitive" Checked="FindQuery_Changed" Unchecked="FindQuery_Changed" AutomationProperties.AutomationId="FindCaseSensitive" Content="Harf duyarlı" VerticalAlignment="Center" Foreground="{DynamicResource PrimaryInk}" Margin="8,0"/>
+                                        <Button Content="Kapat" Click="HideFind_Click" AutomationProperties.AutomationId="HideFindButton" AutomationProperties.Name="Belge içi aramayı kapat (Esc)"/>
                                     </WrapPanel>
                                     <WrapPanel Margin="0,5,0,0">
                                         <TextBlock Text="Yeni:" VerticalAlignment="Center" Foreground="{DynamicResource PrimaryInk}" Margin="0,0,5,0"/>
-                                        <TextBox x:Name="ReplaceTermBox" Width="180" AutomationProperties.AutomationId="ReplaceTermBox"/>
+                                        <TextBox x:Name="ReplaceTermBox" Background="{DynamicResource PanelSurface}" Foreground="{DynamicResource PrimaryInk}" CaretBrush="{DynamicResource PrimaryInk}" Width="180" AutomationProperties.AutomationId="ReplaceTermBox" AutomationProperties.Name="Yerine yazılacak metin"/>
                                         <Button Content="Değiştir" Click="ReplaceOne_Click"/>
                                         <Button Content="Tümünü Değiştir" Click="ReplaceAll_Click" AutomationProperties.AutomationId="ReplaceAllButton"/>
                                     </WrapPanel>
-                                    <TextBlock x:Name="FindStatusText" Foreground="{DynamicResource SecondaryInk}"/>
+                                    <TextBlock x:Name="FindStatusText" Foreground="{DynamicResource SecondaryInk}" AutomationProperties.AutomationId="FindStatusText" AutomationProperties.LiveSetting="Polite"/>
                                 </StackPanel>
                                 <TextBlock Text="Markdown kaynak + güvenli salt okunur görsel önizleme · Uzak içerik yüklenmez · Şifreli .emd kapalı"
                                            Foreground="{DynamicResource SecondaryInk}" TextWrapping="Wrap" Margin="0,0,0,8"/>
@@ -289,6 +309,8 @@
                                                          FontFamily="Consolas" FontSize="14" BorderThickness="0"
                                                          Background="White" Foreground="#1E293B"
                                                          SpellCheck.IsEnabled="False" IsUndoEnabled="True" UndoLimit="200"
+                                                         Loaded="MarkdownEditor_Loaded" Unloaded="MarkdownEditor_Unloaded"
+                                                         ScrollViewer.ScrollChanged="MarkdownEditor_ScrollChanged" SizeChanged="MarkdownEditor_SizeChanged"
                                                          IsReadOnly="{Binding IsInTrash}"
                                                          AutomationProperties.Name="Düzenlenebilir Markdown kaynak metni"
                                                          AutomationProperties.AutomationId="MarkdownSourceText"/>

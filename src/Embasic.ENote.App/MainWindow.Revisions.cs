@@ -99,6 +99,38 @@ public partial class MainWindow
         finally { _resolvingRevision = false; }
     }
 
+    private void SaveAsMarkdown_Click(object sender, RoutedEventArgs e)
+    {
+        if (_resolvingRevision || _fileOperationBusy || SelectedTab is not { IsInTrash: false } tab) return;
+        _resolvingRevision = true;
+        try
+        {
+            var dialog = new SaveAsPathDialog(tab.FilePath) { Owner = this };
+            if (dialog.ShowDialog() != true) return;
+            string destination = dialog.Destination;
+            if (_tabs.Any(open => string.Equals(open.FilePath, destination, StringComparison.OrdinalIgnoreCase)))
+                throw new IOException("Bu hedef açık bir sekmeye ait. Farklı bir dosya adı seçin.");
+            if (destination.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Any(segment =>
+                segment.Equals(".enote-trash", StringComparison.OrdinalIgnoreCase) || segment.StartsWith(".enote-draft-", StringComparison.OrdinalIgnoreCase)))
+                throw new IOException("Bu hedef uygulamanın özel çalışma klasörüdür.");
+            PlainMarkdownRevision.WriteDraftCopy(tab.FilePath, destination, tab.Text, tab.Layout, tab.HasUtf8Bom);
+            var note = _noteStore.Read(destination);
+            var page = _pageStore.Read(destination);
+            if (PlainMarkdownRevision.Check(destination, note.Sha256, page.Sha256) != PlainMarkdownRevisionState.Current)
+                throw new IOException("Yeni kopya doğrulama sırasında değişti.");
+            tab.AdoptSavedCopy(destination, note, page);
+            ShowRevisionState(PlainMarkdownRevisionState.Current);
+            UpdateDocumentActions();
+            MarkdownStatusText.Text = "Farklı kaydedildi: " + Path.GetFileName(destination);
+        }
+        catch (Exception error) when (IsRevisionError(error))
+        {
+            ShowRevisionError(error);
+            MessageBox.Show(this, "Farklı kaydetme tamamlanamadı: " + error.Message, "Farklı kaydetme hatası", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally { _resolvingRevision = false; }
+    }
+
     private bool SaveRevisionCopy(PlainMarkdownEditorTab tab)
     {
         string? sourceDirectory = Path.GetDirectoryName(tab.FilePath);
