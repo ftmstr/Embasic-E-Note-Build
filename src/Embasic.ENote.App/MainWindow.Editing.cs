@@ -45,7 +45,8 @@ public partial class MainWindow
         MainSections.SelectedItem=MarkdownSectionTab;
         if(SelectedTab is null){MarkdownStatusText.Text="Aramak için bir Markdown notu açın.";return;}
         if(SelectedTab.ViewMode==ViewModels.MarkdownEditorViewMode.Preview)MarkdownModeSelector.SelectedIndex=0;
-        FindBar.Visibility=Visibility.Visible;RefreshFindStatus();SearchTermBox.Focus();SearchTermBox.SelectAll();
+        bool reopening = FindBar.Visibility != Visibility.Visible;
+        FindBar.Visibility=Visibility.Visible;RefreshFindStatus(reopening);SearchTermBox.Focus();SearchTermBox.SelectAll();
     }
     private FindMatchAdorner? _findAdorner;
     private AdornerLayer? _findLayer;
@@ -68,11 +69,12 @@ public partial class MainWindow
     private void ClearFindMatches()
     { _findText = _findQuery = null; _findMatches = null; }
 
-    private void SetFindStatus(string message)
+    private void SetFindStatus(string message, bool announceAgain = false)
     {
-        if (FindStatusText.Text == message) return;
+        if (FindStatusText.Text == message && !announceAgain) return;
         FindStatusText.Text = message;
-        UIElementAutomationPeer.FromElement(FindStatusText)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+        if (FindBar.Visibility == Visibility.Visible && AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
+            UIElementAutomationPeer.CreatePeerForElement(FindStatusText)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
     }
 
     private void HideFind_Click(object sender,RoutedEventArgs e)
@@ -127,14 +129,14 @@ public partial class MainWindow
     }
     private void FindQuery_Changed(object sender,RoutedEventArgs e)
     {RefreshFindStatus();}
-    private void RefreshFindStatus()
+    private void RefreshFindStatus(bool announceAgain = false)
     {
         if (FindStatusText is null || FindBar?.Visibility != Visibility.Visible || SearchTermBox is null) return;
         if (SelectedTab is not { } tab || SearchTermBox.Text.Length == 0)
-        { ClearFindMatches(); RemoveFindHighlights(); SetFindStatus("Metin araması · Enter: sonraki · Shift+Enter: önceki"); return; }
+        { ClearFindMatches(); RemoveFindHighlights(); SetFindStatus("Metin araması · Enter: sonraki · Shift+Enter: önceki", announceAgain); return; }
         int count = CurrentFindMatches(tab.Text).Count;
         QueueFindHighlights();
-        SetFindStatus(count == 0 ? "Eşleşme bulunamadı." : $"{count} eşleşme · Enter: sonraki · Shift+Enter: önceki");
+        SetFindStatus(count == 0 ? "Eşleşme bulunamadı." : $"{count} eşleşme · Enter: sonraki · Shift+Enter: önceki", announceAgain);
     }
     private void FindTerm_KeyDown(object sender,KeyEventArgs e)
     {if(e.Key==Key.Enter){FindInNote(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift));e.Handled=true;}}

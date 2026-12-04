@@ -68,7 +68,12 @@ internal static partial class Program
             Editor().SetValue(newText);
             ById(window, "MarkdownSourceText").SetFocus();
             EditorControlKey(0x53);
-            Wait(() => File.ReadAllText(created) == newText ? "saved" : null, "save to the selected folder");
+            Wait(() =>
+            {
+                try { return File.ReadAllText(created) == newText ? "saved" : null; }
+                catch (IOException error) when ((error.HResult & 0xffff) is 32 or 33)
+                { return null; } // A concurrent save/watch read may briefly hold the file; keep waiting for exact text.
+            }, "save to the selected folder");
             Require(File.ReadAllText(old) == diskText && !File.Exists(created + ".enote-layout.json"),
                 "Creating or editing the new note changed the old source or spawned a sidecar");
             Select(ByName(window, name + ".md *", ControlType.TabItem));

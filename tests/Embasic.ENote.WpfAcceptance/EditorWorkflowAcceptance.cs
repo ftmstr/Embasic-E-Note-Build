@@ -27,7 +27,9 @@ internal static partial class Program
             var workspaceTab=ByName(window,"Çalışma Alanı",ControlType.TabItem);Select(workspaceTab);workspaceTab.SetFocus();EditorControlKey(0x4f);
             var open=Dialog(process.Id,"Düz Markdown notu aç (.md)");FileName(open).SetValue(source);Click(DialogButton(open,["1"],["Open","Aç"]));
             var notes=ById(window,"MarkdownNotesTab");Require(((SelectionItemPattern)notes.GetCurrentPattern(SelectionItemPattern.Pattern)).Current.IsSelected,"Opening did not foreground the editor");
-            var editor=ById(window,"MarkdownSourceText");var value=(ValuePattern)editor.GetCurrentPattern(ValuePattern.Pattern);value.SetValue(edited);
+            var editor=ById(window,"MarkdownSourceText");var value=(ValuePattern)editor.GetCurrentPattern(ValuePattern.Pattern);
+            CheckFindLiveRegion(window, editor, process.Id);
+            value.SetValue(edited);
             Console.WriteLine("1/1 editor foreground and current unsaved buffer checks passed.");
             Click(ById(window,"ShowFindButton"));((ValuePattern)ById(window,"SearchTermBox").GetCurrentPattern(ValuePattern.Pattern)).SetValue("not");
             Wait(()=>ById(window,"FindStatusText").Current.Name.Contains("3 eşleşme")?"count":null,"live match count");
@@ -295,6 +297,81 @@ internal static partial class Program
         }
         catch{if(!process.HasExited)DumpWindows(process.Id);throw;}
         finally{if(!process.HasExited){process.Kill(entireProcessTree:true);process.WaitForExit(10000);}Directory.Delete(folder.FullName,true);}
+    }
+    private static void CheckFindLiveRegion(AutomationElement window, AutomationElement editor, int processId)
+    {
+        // First opening in this fresh application process; do not pre-fetch FindStatusText.
+        var events = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        AutomationEventHandler handler = (sender, _) =>
+        {
+            if (sender is not AutomationElement element) return;
+            try
+            {
+                if (element.Current.ProcessId == processId && element.Current.AutomationId == "FindStatusText")
+                    events.Enqueue(element.Current.Name);
+            }
+            catch (ElementNotAvailableException) { }
+        };
+        Automation.AddAutomationEventHandler(AutomationElement.LiveRegionChangedEvent, window, TreeScope.Subtree, handler);
+        try
+        {
+            void Expect(Func<string, bool> predicate, string step)
+            {
+                var clock = Stopwatch.StartNew();
+                while (clock.Elapsed < TimeSpan.FromSeconds(10))
+                {
+                    while (events.TryDequeue(out string? message))
+                        if (predicate(message)) return;
+                    Thread.Sleep(50);
+                }
+                throw new TimeoutException("UIA LiveRegionChanged event missed: " + step);
+            }
+            void Drain() { while(events.TryDequeue(out _)) { } }
+            void Escape()
+            {
+                EditorKeybd(0x1b,0,0,UIntPtr.Zero);EditorKeybd(0x1b,0,2,UIntPtr.Zero);
+                Wait(()=>editor.Current.HasKeyboardFocus?"focused":null,"E01 Esc returns focus");
+            }
+
+            editor.SetFocus();
+            ((ValuePattern)editor.GetCurrentPattern(ValuePattern.Pattern)).SetValue("I ı İ i");
+            EditorControlKey(0x24);EditorControlKey(0x46);
+            Expect(s=>s.StartsWith("Metin araması"),"initial open");
+            var term=(ValuePattern)ById(window,"SearchTermBox").GetCurrentPattern(ValuePattern.Pattern);
+            Drain();term.SetValue("i");
+            Expect(s=>s.StartsWith("2 eşleşme"),"live count");
+            Drain();Click(ById(window,"FindNextButton"));
+            Expect(s=>s.Contains("1/2")&&s.Contains("5. karakter"),"first");
+            Drain();Click(ById(window,"FindNextButton"));
+            Expect(s=>s.Contains("2/2")&&s.Contains("7. karakter"),"next");
+            Drain();Click(ById(window,"FindPreviousButton"));
+            Expect(s=>s.Contains("1/2")&&s.Contains("5. karakter"),"previous");
+            Drain();term.SetValue("olmayan-terim");
+            Expect(s=>s=="Eşleşme bulunamadı.","no match");
+            Escape();
+            // Observe a hidden-editor edit: no fresh result announcement is expected.
+            // A late event carrying the previous message is not attributed to Esc.
+            Drain();
+            ((ValuePattern)editor.GetCurrentPattern(ValuePattern.Pattern)).SetValue("I ı İ i!");
+            var quiet=Stopwatch.StartNew();
+            while(quiet.ElapsedMilliseconds<500)
+            {
+                while(events.TryDequeue(out string? unexpected))
+                    Require(unexpected=="Eşleşme bulunamadı.","Unexpected hidden find status: "+unexpected);
+                Thread.Sleep(50);
+            }
+            Drain();EditorControlKey(0x46);
+            Expect(s=>s=="Eşleşme bulunamadı.","reopen announces same status");
+            term=(ValuePattern)ById(window,"SearchTermBox").GetCurrentPattern(ValuePattern.Pattern);
+            Drain();term.SetValue("");
+            Expect(s=>s.StartsWith("Metin araması"),"clear query");
+            Escape();
+            Console.WriteLine("1/1 TUR73 E01 external UIA live region event delivery and reopening checks passed.");
+        }
+        finally
+        {
+            Automation.RemoveAutomationEventHandler(AutomationElement.LiveRegionChangedEvent,window,handler);
+        }
     }
     private static bool SearchBackgroundMatches(Rect bounds,uint expected)
     {
