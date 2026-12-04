@@ -312,7 +312,7 @@ internal static partial class Program
             }
             catch (ElementNotAvailableException) { }
         };
-        Automation.AddAutomationEventHandler(AutomationElement.LiveRegionChangedEvent, window, TreeScope.Subtree, handler);
+        Automation.AddAutomationEventHandler(AutomationElementIdentifiers.LiveRegionChangedEvent, window, TreeScope.Subtree, handler);
         try
         {
             void Expect(Func<string, bool> predicate, string step)
@@ -370,7 +370,7 @@ internal static partial class Program
         }
         finally
         {
-            Automation.RemoveAutomationEventHandler(AutomationElement.LiveRegionChangedEvent,window,handler);
+            Automation.RemoveAutomationEventHandler(AutomationElementIdentifiers.LiveRegionChangedEvent,window,handler);
         }
     }
     private static bool SearchBackgroundMatches(Rect bounds,uint expected)
